@@ -446,7 +446,7 @@ impl EditorView {
                 self.terminal_focused,
             ));
 
-            if config.welcome_screen && doc.version() == 0 && doc.is_welcome {
+            if config.welcome_screen && doc.path().is_none() && doc.version() == 0 && editor.documents.len() == 1 {
                 Self::render_welcome(
                     theme,
                     view,
