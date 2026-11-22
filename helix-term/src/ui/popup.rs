@@ -337,13 +337,9 @@ impl<T: Component> Component for Popup<T> {
 
         let mut inner = area;
         if render_borders {
+            let border_type = BorderType::new(cx.editor.config().rounded_corners);
             inner = area.inner(Margin::all(1));
-            let block = Block::bordered().border_type(if cx.editor.config().modern_ui {
-                BorderType::Rounded
-            } else {
-                BorderType::Plain
-            });
-            Widget::render(block, area, surface);
+            Widget::render(Block::bordered().border_type(border_type), area, surface);
         }
         let border = usize::from(render_borders);
 

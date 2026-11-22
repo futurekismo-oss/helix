@@ -20,8 +20,11 @@ use nucleo::{
     pattern::{Atom, AtomKind, CaseMatching, Normalization},
     Config, Utf32Str,
 };
-use tui::text::Spans;
-use tui::{buffer::Buffer as Surface, text::Span};
+use tui::{
+    buffer::Buffer as Surface,
+    text::{Span, Spans},
+    widgets::BorderType,
+};
 
 use std::cmp::Reverse;
 
@@ -577,13 +580,14 @@ impl Component for Completion {
         surface.clear_with(doc_area, background);
 
         if cx.editor.popup_border() {
-            use tui::widgets::{Block, BorderType, Widget};
-            let block = Block::bordered().border_type(if cx.editor.config().modern_ui {
-                BorderType::Rounded
-            } else {
-                BorderType::Plain
-            });
-            Widget::render(block, doc_area, surface);
+            use tui::widgets::{Block, Widget};
+            let config = cx.editor.config();
+            let border_type = BorderType::new(config.rounded_corners || config.modern_ui);
+            Widget::render(
+                Block::bordered().border_type(border_type),
+                doc_area,
+                surface,
+            );
         }
 
         markdown_doc.render(doc_area, surface, cx);

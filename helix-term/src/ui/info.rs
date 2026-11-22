@@ -23,14 +23,12 @@ impl Component for Info {
         ));
         surface.clear_with(area, popup_style);
 
+        let config = cx.editor.config();
+        let border_type = BorderType::new(config.rounded_corners || config.modern_ui);
         let block = Block::bordered()
             .title(self.title.as_ref())
-            .border_type(if cx.editor.config().modern_ui {
-                BorderType::Rounded
-            } else {
-                BorderType::Plain
-            })
-            .border_style(popup_style);
+            .border_style(popup_style)
+            .border_type(border_type);
 
         let margin = Margin::horizontal(1);
         let inner = block.inner(area).inner(margin);
