@@ -63,10 +63,12 @@ pub fn render(context: &mut RenderContext, viewport: Rect, surface: &mut Surface
 
     let config = context.editor.config();
 
+
     for element_id in &config.statusline.left {
+        let element_style = statusline_style(context, &element_id.to_string());
         let render = get_render_function(*element_id);
         (render)(context, |context, span| {
-            append(&mut context.parts.left, span, base_style)
+            append(&mut context.parts.left, span, element_style)
         });
     }
 
@@ -80,9 +82,10 @@ pub fn render(context: &mut RenderContext, viewport: Rect, surface: &mut Surface
     // Right side of the status line.
 
     for element_id in &config.statusline.right {
+        let element_style = statusline_style(context, &element_id.to_string());
         let render = get_render_function(*element_id);
         (render)(context, |context, span| {
-            append(&mut context.parts.right, span, base_style)
+            append(&mut context.parts.right, span, element_style)
         })
     }
 
@@ -99,9 +102,10 @@ pub fn render(context: &mut RenderContext, viewport: Rect, surface: &mut Surface
     // Center of the status line.
 
     for element_id in &config.statusline.center {
+        let element_style = statusline_style(context, &element_id.to_string());
         let render = get_render_function(*element_id);
         (render)(context, |context, span| {
-            append(&mut context.parts.center, span, base_style)
+            append(&mut context.parts.center, span, element_style)
         })
     }
 
@@ -158,6 +162,22 @@ where
         helix_view::editor::StatusLineElement::Register => render_register,
         helix_view::editor::StatusLineElement::CurrentWorkingDirectory => render_cwd,
         helix_view::editor::StatusLineElement::CodeActionHint => render_code_action_hint,
+    }
+}
+
+fn statusline_style(context: &RenderContext, scope: &str) -> Style {
+    let scope = if context.focused {
+        format!("ui.statusline.{scope}")
+    } else {
+        format!("ui.statusline.inactive.{scope}")
+    };
+
+    let config = context.editor.config();
+
+    if config.color_modes {
+        context.editor.theme.get(&scope)
+    } else {
+        Style::default()
     }
 }
 
@@ -415,7 +435,7 @@ where
     let maxrows = context.doc.text().len_lines();
     write(
         context,
-        format!("{}%", (position.row + 1) * 100 / maxrows).into(),
+        format!(" {}% ", (position.row + 1) * 100 / maxrows).into(),
     );
 }
 
