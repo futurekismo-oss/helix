@@ -122,6 +122,8 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
             "p" => goto_prev_paragraph,
             "x" => goto_prev_xml_element,
             "s" => goto_prev_spellcheck,
+            "[" => move_buffer_left,
+            "{" => move_buffer_start,
             "space" => add_newline_above,
         },
         "]" => { "Right bracket"
@@ -138,6 +140,8 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
             "p" => goto_next_paragraph,
             "x" => goto_next_xml_element,
             "s" => goto_next_spellcheck,
+            "]" => move_buffer_right,
+            "}" => move_buffer_end,
             "space" => add_newline_below,
         },
 
