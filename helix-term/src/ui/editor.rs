@@ -42,6 +42,7 @@ pub struct EditorView {
     pub(crate) last_insert: (commands::MappableCommand, Vec<InsertEvent>),
     pub(crate) completion: Option<Completion>,
     spinners: ProgressSpinners,
+    bufferline_info: BufferLineInfo,
     /// Tracks if the terminal window is focused by reaction to terminal focus events
     terminal_focused: bool,
 }
@@ -66,6 +67,7 @@ impl EditorView {
             last_insert: (commands::MappableCommand::normal_mode, Vec::new()),
             completion: None,
             spinners: ProgressSpinners::default(),
+            bufferline_info: BufferLineInfo::default(),
             terminal_focused: true,
         }
     }
@@ -751,7 +753,7 @@ impl EditorView {
     }
 
     /// Render bufferline at the top
-    pub fn render_bufferline(editor: &Editor, viewport: Rect, surface: &mut Surface) {
+    pub fn render_bufferline(&mut self, editor: &Editor, viewport: Rect, surface: &mut Surface) {
         let scratch = PathBuf::from(SCRATCH_BUFFER_NAME); // default filename to use for scratch buffer
         surface.clear_with(
             viewport,
@@ -774,8 +776,10 @@ impl EditorView {
         let mut x = viewport.x;
         let current_doc = view!(editor).doc;
 
+        self.bufferline_info.clear();
+
         if editor.config().modern_ui {
-            Self::render_modern_topbar(
+            self.render_modern_topbar(
                 editor,
                 viewport,
                 surface,
@@ -804,9 +808,14 @@ impl EditorView {
             let used_width = viewport.x.saturating_sub(x);
             let rem_width = surface.area.width.saturating_sub(used_width);
 
+            let start_x = x;
             x = surface
                 .set_stringn(x, viewport.y, &text, rem_width as usize, style)
                 .0;
+            let end_x = x.min(surface.area.right());
+
+            self.bufferline_info
+                .add_buffer_info(doc.id(), start_x..end_x);
 
             if x >= surface.area.right() {
                 break;
@@ -821,6 +830,7 @@ impl EditorView {
     /// the file type with the diagnostic count and the clock sit on the
     /// right.
     pub fn render_modern_topbar(
+        &mut self,
         editor: &Editor,
         viewport: Rect,
         surface: &mut Surface,
@@ -878,8 +888,8 @@ impl EditorView {
         // Tabs for the other open buffers, shown next to the centered chip
         // in buffer order. A tab carries a diagnostic count when the buffer
         // has diagnostics, otherwise a modified marker.
-        let mut before_tabs: Vec<String> = Vec::new();
-        let mut after_tabs: Vec<String> = Vec::new();
+        let mut before_tabs: Vec<(DocumentId, String)> = Vec::new();
+        let mut after_tabs: Vec<(DocumentId, String)> = Vec::new();
         for (position, other) in editor.documents().enumerate() {
             if other.id() == current_doc {
                 continue;
@@ -901,9 +911,9 @@ impl EditorView {
                 .unwrap_or_default();
             let chip = format!(" {other_name}{marker} ");
             if position + 1 < index {
-                before_tabs.push(chip);
+                before_tabs.push((other.id(), chip));
             } else {
-                after_tabs.push(chip);
+                after_tabs.push((other.id(), chip));
             }
         }
 
@@ -1028,28 +1038,39 @@ impl EditorView {
         // that do not fully fit between the left chips and the center chip
         // are skipped.
         let mut tab_end = center_x;
-        for chip in before_tabs.iter().rev() {
+        for (doc_id, chip) in before_tabs.iter().rev() {
             let width = chip.width().min(u16::MAX as usize) as u16;
             if width == 0 || tab_end < x.saturating_add(1).saturating_add(width) {
                 break;
             }
             let start = tab_end - width;
             surface.set_stringn(start, viewport.y, chip, width as usize, inactive_style);
+            self.bufferline_info
+                .add_buffer_info(*doc_id, start..tab_end);
             tab_end = start;
         }
 
         // Tabs after the active buffer.
         let mut tab_start = center_x.saturating_add(center_width).saturating_add(1);
-        for chip in &after_tabs {
+        for (doc_id, chip) in &after_tabs {
             let width = chip.width().min(u16::MAX as usize) as u16;
             if width == 0 || tab_start.saturating_add(width) > right_start {
                 break;
             }
             surface.set_stringn(tab_start, viewport.y, chip, width as usize, inactive_style);
+            self.bufferline_info
+                .add_buffer_info(*doc_id, tab_start..tab_start.saturating_add(width));
             tab_start = tab_start.saturating_add(width);
         }
 
         let center_limit = right_start.saturating_sub(center_x) as usize;
+        if center_limit > 0 {
+            self.bufferline_info.add_buffer_info(
+                current_doc,
+                center_x..center_x
+                    .saturating_add((center_limit as u16).min(center_width)),
+            );
+        }
         if center_limit >= center_width as usize {
             draw_chip(
                 surface,
@@ -1596,6 +1617,14 @@ impl EditorView {
             MouseEventKind::Down(MouseButton::Left) => {
                 let editor = &mut cxt.editor;
 
+                if is_bufferline_visible(editor) && row == 0 {
+                    if let Some(buffer_info) = self.bufferline_info.get_clicked_buffer(column) {
+                        editor.switch(buffer_info.document_id, helix_view::editor::Action::Replace);
+                    }
+
+                    return EventResult::Consumed(None);
+                }
+
                 if let Some((pos, view_id)) = pos_and_view(editor, row, column, true) {
                     self.focus_view(editor, view_id);
 
@@ -1992,15 +2021,7 @@ impl Component for EditorView {
         surface.set_style(area, cx.editor.theme.get("ui.background"));
         let config = cx.editor.config();
 
-        // check if bufferline should be rendered
-        use helix_view::editor::BufferLine;
-        // The modern UI always draws its top bar in this row.
-        let use_bufferline = config.modern_ui
-            || match config.bufferline {
-                BufferLine::Always => true,
-                BufferLine::Multiple if cx.editor.documents.len() > 1 => true,
-                _ => false,
-            };
+        let use_bufferline = is_bufferline_visible(cx.editor);
 
         // -1 for commandline and -1 for bufferline
         let mut editor_area = area.clip_bottom(1);
@@ -2027,7 +2048,7 @@ impl Component for EditorView {
         cx.editor.resize(editor_area);
 
         if use_bufferline {
-            Self::render_bufferline(cx.editor, area.with_height(1), surface);
+            self.render_bufferline(cx.editor, area.with_height(1), surface);
         }
 
         for (view, is_focused) in cx.editor.tree.views() {
@@ -2146,6 +2167,50 @@ impl Component for EditorView {
             cursor => cursor,
         }
     }
+}
+
+#[derive(Debug, Default)]
+struct BufferLineInfo {
+    visible_buffers: Vec<BufferInfo>,
+}
+
+impl BufferLineInfo {
+    fn clear(&mut self) {
+        self.visible_buffers.clear();
+    }
+
+    fn add_buffer_info(&mut self, document_id: DocumentId, columns: std::ops::Range<u16>) {
+        self.visible_buffers.push(BufferInfo {
+            document_id,
+            columns,
+        });
+    }
+
+    fn get_clicked_buffer(&self, column: u16) -> Option<&BufferInfo> {
+        self.visible_buffers
+            .iter()
+            .find(|cell| cell.columns.contains(&column))
+    }
+}
+
+#[derive(Debug)]
+struct BufferInfo {
+    document_id: DocumentId,
+    // The bufferline column span used to show the document name
+    columns: std::ops::Range<u16>,
+}
+
+fn is_bufferline_visible(editor: &Editor) -> bool {
+    use helix_view::editor::BufferLine;
+    let config = editor.config();
+
+    // The modern UI always draws its top bar in this row.
+    config.modern_ui
+        || match config.bufferline {
+            BufferLine::Always => true,
+            BufferLine::Multiple => editor.documents.len() > 1,
+            BufferLine::Never => false,
+        }
 }
 
 fn canonicalize_key(key: &mut KeyEvent) {
