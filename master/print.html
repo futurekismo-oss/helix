@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "colibri";
             const default_dark_theme = "colibri";
-            window.path_to_searchindex_js = "searchindex-fa2c04cc.js";
+            window.path_to_searchindex_js = "searchindex-da19858a.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c2fa7ea4.js"></script>
@@ -971,6 +971,7 @@ To jump backward in the jumplist, use <code>Ctrl-o</code>; to go forward, use <c
 <tr><td><code>Alt-:</code></td><td>Ensures the selection is in forward direction</td><td><code>ensure_selections_forward</code></td></tr>
 <tr><td><code>,</code></td><td>Keep only the primary selection</td><td><code>keep_primary_selection</code></td></tr>
 <tr><td><code>Alt-,</code></td><td>Remove the primary selection</td><td><code>remove_primary_selection</code></td></tr>
+<tr><td><code>Ctrl-,</code></td><td>Toggle spellcheck for the current buffer</td><td><code>toggle_spellcheck</code></td></tr>
 <tr><td><code>C</code></td><td>Copy selection onto the next line (Add cursor below)</td><td><code>copy_selection_on_next_line</code></td></tr>
 <tr><td><code>Alt-C</code></td><td>Copy selection onto the previous line (Add cursor above)</td><td><code>copy_selection_on_prev_line</code></td></tr>
 <tr><td><code>(</code></td><td>Rotate main selection backward</td><td><code>rotate_selections_backward</code></td></tr>
@@ -1241,6 +1242,8 @@ useful when you’re simply looking over text and not actively editing it.</p>
 <tbody>
 <tr><td><code>]d</code></td><td>Go to next diagnostic (<strong>LSP</strong>)</td><td><code>goto_next_diag</code></td></tr>
 <tr><td><code>[d</code></td><td>Go to previous diagnostic (<strong>LSP</strong>)</td><td><code>goto_prev_diag</code></td></tr>
+<tr><td><code>]s</code></td><td>Go to next spelling mistake</td><td><code>goto_next_spellcheck</code></td></tr>
+<tr><td><code>[s</code></td><td>Go to previous spelling mistake</td><td><code>goto_prev_spellcheck</code></td></tr>
 <tr><td><code>]D</code></td><td>Go to last diagnostic in document (<strong>LSP</strong>)</td><td><code>goto_last_diag</code></td></tr>
 <tr><td><code>[D</code></td><td>Go to first diagnostic in document (<strong>LSP</strong>)</td><td><code>goto_first_diag</code></td></tr>
 <tr><td><code>]f</code></td><td>Go to next function (<strong>TS</strong>)</td><td><code>goto_next_function</code></td></tr>
@@ -1288,6 +1291,7 @@ to get the smoothest experience.</p>
 <tr><td><code>Ctrl-s</code></td><td>Commit undo checkpoint</td><td><code>commit_undo_checkpoint</code></td></tr>
 <tr><td><code>Ctrl-x</code></td><td>Autocomplete</td><td><code>completion</code></td></tr>
 <tr><td><code>Ctrl-r</code></td><td>Insert a register content</td><td><code>insert_register</code></td></tr>
+<tr><td><code>Ctrl-,</code></td><td>Toggle spellcheck</td><td><code>toggle_spellcheck</code></td></tr>
 <tr><td><code>Ctrl-w</code>, <code>Alt-Backspace</code></td><td>Delete previous word</td><td><code>delete_word_backward</code></td></tr>
 <tr><td><code>Alt-d</code>, <code>Alt-Delete</code></td><td>Delete next word</td><td><code>delete_word_forward</code></td></tr>
 <tr><td><code>Ctrl-u</code></td><td>Delete to start of line</td><td><code>kill_to_line_start</code></td></tr>
@@ -1814,6 +1818,10 @@ space.B = ":echo %sh{git blame -L %{cursor_line},+1 %{buffer_name}}"
 <tr><td><code>toggle_comments</code></td><td>Comment/uncomment selections</td><td>normal: <code>&lt;C-c&gt;</code>, <code>&lt;space&gt;c</code>, select: <code>&lt;C-c&gt;</code>, <code>&lt;space&gt;c</code></td></tr>
 <tr><td><code>toggle_line_comments</code></td><td>Line comment/uncomment selections</td><td>normal: <code>&lt;space&gt;&lt;A-c&gt;</code>, select: <code>&lt;space&gt;&lt;A-c&gt;</code></td></tr>
 <tr><td><code>toggle_block_comments</code></td><td>Block comment/uncomment selections</td><td>normal: <code>&lt;space&gt;C</code>, select: <code>&lt;space&gt;C</code></td></tr>
+<tr><td><code>toggle_spellcheck</code></td><td>Toggle spellcheck for the current buffer</td><td>normal: <code>&lt;C-,&gt;</code>, select: <code>&lt;C-,&gt;</code>, insert: <code>&lt;C-,&gt;</code></td></tr>
+<tr><td><code>goto_next_spellcheck</code></td><td>Goto next spelling mistake</td><td>normal: <code>]s</code>, select: <code>]s</code></td></tr>
+<tr><td><code>goto_prev_spellcheck</code></td><td>Goto previous spelling mistake</td><td>normal: <code>[s</code>, select: <code>[s</code></td></tr>
+<tr><td><code>fix_spellcheck</code></td><td>Replace spelling mistake under cursor with its first correction</td><td></td></tr>
 <tr><td><code>rotate_selections_forward</code></td><td>Rotate selections forward</td><td>normal: <code>)</code>, select: <code>)</code></td></tr>
 <tr><td><code>rotate_selections_backward</code></td><td>Rotate selections backward</td><td>normal: <code>(</code>, select: <code>(</code></td></tr>
 <tr><td><code>rotate_selection_contents_forward</code></td><td>Rotate selection contents forward</td><td>normal: <code>&lt;A-)&gt;</code>, select: <code>&lt;A-)&gt;</code></td></tr>
@@ -2775,6 +2783,7 @@ Its settings will be merged with the configuration directory and the built-in co
 <tr><td><code>clipboard-provider</code></td><td>Which API to use for clipboard interaction. One of <code>pasteboard</code> (MacOS), <code>wayland</code>, <code>x-clip</code>, <code>x-sel</code>, <code>win32-yank</code>, <code>termux</code>, <code>tmux</code>, <code>windows</code>, <code>termcode</code>, <code>none</code>, or a custom command set.</td><td>Platform and environment specific.</td></tr>
 <tr><td><code>editor-config</code></td><td>Whether to read settings from <a href="https://editorconfig.org">EditorConfig</a> files</td><td><code>true</code></td></tr>
 <tr><td><code>rainbow-brackets</code></td><td>Whether to render rainbow colors for matching brackets. Requires tree-sitter <code>rainbows.scm</code> queries for the language.</td><td><code>false</code></td></tr>
+<tr><td><code>spellcheck</code></td><td>Enable spellchecking with the built-in <a href="https://github.com/crate-ci/typos"><code>typos</code></a> dictionary, compiled into the editor. Only known misspellings are flagged, unknown words are left alone. New buffers start with spellchecking on when this is <code>true</code>; spellchecking for the current buffer can be toggled at any time with <code>Ctrl-,</code> (<code>toggle_spellcheck</code>) or <code>:toggle spellcheck</code>. Jump between mistakes with <code>]s</code> and <code>[s</code> and apply the first correction with <code>fix_spellcheck</code>.</td><td><code>false</code></td></tr>
 <tr><td><code>kitty-keyboard-protocol</code></td><td>Whether to enable Kitty Keyboard Protocol. Can be <code>enabled</code>, <code>disabled</code> or <code>auto</code></td><td><code>"auto"</code></td></tr>
 </tbody>
 </table>
@@ -3753,6 +3762,7 @@ See also <a href="https://github.com/helix-editor/helix/issues/2380">#2380</a></
 <tr><td><code>diagnostic.error</code></td><td>Diagnostics error (editing area)</td></tr>
 <tr><td><code>diagnostic.unnecessary</code></td><td>Diagnostics with unnecessary tag (editing area)</td></tr>
 <tr><td><code>diagnostic.deprecated</code></td><td>Diagnostics with deprecated tag (editing area)</td></tr>
+<tr><td><code>spellcheck</code></td><td>Spelling mistakes when spellcheck is enabled (editing area)</td></tr>
 <tr><td><code>tabstop</code></td><td>Snippet placeholder</td></tr>
 </tbody>
 </table>
