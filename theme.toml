@@ -87,6 +87,7 @@ tabstop = { modifiers = ["italic"], bg = "bossanova" }
 "diagnostic.error" = { underline = { color = "apricot", style = "curl" } }
 "diagnostic.unnecessary" = { modifiers = ["dim"] }
 "diagnostic.deprecated" = { modifiers = ["crossed_out"] }
+"spellcheck" = { underline = { color = "lightning", style = "curl" } }
 
 warning = "lightning"
 error = "apricot"

@@ -46,6 +46,10 @@ futures-util = { version = "0.3", features = ["std", "async-await"], default-fea
 
 slotmap.workspace = true
 
+typos.workspace = true
+typos-dict.workspace = true
+unicase.workspace = true
+
 chardetng = "1.0"
 same-file = "1.0.1"
 

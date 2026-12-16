@@ -129,6 +129,7 @@ Normal mode is the default mode when you launch helix. You can return to it from
 | `Alt-:`                  | Ensures the selection is in forward direction                     | `ensure_selections_forward`          |
 | `,`                      | Keep only the primary selection                                   | `keep_primary_selection`             |
 | `Alt-,`                  | Remove the primary selection                                      | `remove_primary_selection`           |
+| `Ctrl-,`                 | Toggle spellcheck for the current buffer                          | `toggle_spellcheck`                  |
 | `C`                      | Copy selection onto the next line (Add cursor below)              | `copy_selection_on_next_line`        |
 | `Alt-C`                  | Copy selection onto the previous line (Add cursor above)          | `copy_selection_on_prev_line`        |
 | `(`                      | Rotate main selection backward                                    | `rotate_selections_backward`         |
@@ -363,6 +364,8 @@ These mappings are in the style of [vim-unimpaired](https://github.com/tpope/vim
 | -----    | -----------                                  | -------                 |
 | `]d`     | Go to next diagnostic (**LSP**)              | `goto_next_diag`        |
 | `[d`     | Go to previous diagnostic (**LSP**)          | `goto_prev_diag`        |
+| `]s`     | Go to next spelling mistake                  | `goto_next_spellcheck`  |
+| `[s`     | Go to previous spelling mistake              | `goto_prev_spellcheck`  |
 | `]D`     | Go to last diagnostic in document (**LSP**)  | `goto_last_diag`        |
 | `[D`     | Go to first diagnostic in document (**LSP**) | `goto_first_diag`       |
 | `]f`     | Go to next function (**TS**)                 | `goto_next_function`    |
@@ -406,6 +409,7 @@ escaping from insert mode to normal mode.
 | `Ctrl-s`                                    | Commit undo checkpoint      | `commit_undo_checkpoint` |
 | `Ctrl-x`                                    | Autocomplete                | `completion`             |
 | `Ctrl-r`                                    | Insert a register content   | `insert_register`        |
+| `Ctrl-,`                                    | Toggle spellcheck           | `toggle_spellcheck`      |
 | `Ctrl-w`, `Alt-Backspace`                   | Delete previous word        | `delete_word_backward`   |
 | `Alt-d`, `Alt-Delete`                       | Delete next word            | `delete_word_forward`    |
 | `Ctrl-u`                                    | Delete to start of line     | `kill_to_line_start`     |

@@ -522,6 +522,10 @@ impl MappableCommand {
         toggle_comments, "Comment/uncomment selections",
         toggle_line_comments, "Line comment/uncomment selections",
         toggle_block_comments, "Block comment/uncomment selections",
+        toggle_spellcheck, "Toggle spellcheck for the current buffer",
+        goto_next_spellcheck, "Goto next spelling mistake",
+        goto_prev_spellcheck, "Goto previous spelling mistake",
+        fix_spellcheck, "Replace spelling mistake under cursor with its first correction",
         rotate_selections_forward, "Rotate selections forward",
         rotate_selections_backward, "Rotate selections backward",
         rotate_selection_contents_forward, "Rotate selection contents forward",
@@ -4250,6 +4254,63 @@ fn goto_prev_diag(cx: &mut Context) {
     cx.editor.apply_motion(motion)
 }
 
+fn goto_next_spellcheck(cx: &mut Context) {
+    goto_spellcheck_impl(cx, true);
+}
+
+fn goto_prev_spellcheck(cx: &mut Context) {
+    goto_spellcheck_impl(cx, false);
+}
+
+fn goto_spellcheck_impl(cx: &mut Context, forward: bool) {
+    let (enabled, target) = {
+        let (view, doc) = current!(cx.editor);
+        let enabled = doc.spellcheck_enabled();
+        let target = enabled.then(|| {
+            let cursor_pos = doc
+                .selection(view.id)
+                .primary()
+                .cursor(doc.text().slice(..));
+            let typo = if forward {
+                doc.spellcheck_typos()
+                    .iter()
+                    .find(|typo| typo.range.start > cursor_pos)
+            } else {
+                doc.spellcheck_typos()
+                    .iter()
+                    .rev()
+                    .find(|typo| typo.range.start < cursor_pos)
+            };
+            typo.map(|typo| {
+                let selection = if forward {
+                    Selection::single(typo.range.start, typo.range.end)
+                } else {
+                    // NOTE: the selection is reversed because we're jumping
+                    // to the previous spelling mistake.
+                    Selection::single(typo.range.end, typo.range.start)
+                };
+                (selection, typo.message())
+            })
+        });
+        (enabled, target)
+    };
+
+    if !enabled {
+        cx.editor
+            .set_error("Spellcheck is not enabled for this buffer");
+        return;
+    }
+    let Some((selection, message)) = target.flatten() else {
+        cx.editor.set_error("No more spelling mistakes");
+        return;
+    };
+
+    cx.editor.set_status(message);
+    let (view, doc) = current!(cx.editor);
+    push_jump(view, doc);
+    doc.set_selection(view.id, selection);
+}
+
 fn goto_first_change(cx: &mut Context) {
     goto_first_change_impl(cx, false);
 }
@@ -5681,6 +5742,65 @@ fn toggle_block_comments(cx: &mut Context) {
             comment::toggle_block_comments(doc, selection, block_comment_tokens)
         }
     });
+}
+
+fn toggle_spellcheck(cx: &mut Context) {
+    let (enabled, count) = {
+        let (_, doc) = current!(cx.editor);
+        let enabled = !doc.spellcheck_enabled();
+        doc.set_spellcheck_enabled(enabled);
+        (enabled, doc.spellcheck_typos().len())
+    };
+
+    if enabled {
+        let noun = if count == 1 { "typo" } else { "typos" };
+        cx.editor
+            .set_status(format!("Spellcheck enabled: {count} {noun}"));
+    } else {
+        cx.editor.set_status("Spellcheck disabled");
+    }
+}
+
+fn fix_spellcheck(cx: &mut Context) {
+    let (enabled, fix) = {
+        let (view, doc) = current!(cx.editor);
+        let enabled = doc.spellcheck_enabled();
+        let fix = enabled.then(|| {
+            let cursor_pos = doc
+                .selection(view.id)
+                .primary()
+                .cursor(doc.text().slice(..));
+            doc.spellcheck_typos()
+                .iter()
+                .find(|typo| typo.range.start <= cursor_pos && cursor_pos <= typo.range.end)
+                .and_then(|typo| {
+                    typo.corrections.first().map(|correction| {
+                        (typo.range.clone(), typo.typo.clone(), correction.clone())
+                    })
+                })
+        });
+        (enabled, fix)
+    };
+
+    if !enabled {
+        cx.editor
+            .set_error("Spellcheck is not enabled for this buffer");
+        return;
+    }
+    let Some((range, typo, correction)) = fix.flatten() else {
+        cx.editor
+            .set_error("No correction available for a spelling mistake under the cursor");
+        return;
+    };
+
+    let (view, doc) = current!(cx.editor);
+    let transaction = Transaction::change(
+        doc.text(),
+        [(range.start, range.end, Some(correction.clone().into()))].into_iter(),
+    );
+    doc.apply(&transaction, view.id);
+    cx.editor
+        .set_status(format!("'{typo}' corrected to '{correction}'"));
 }
 
 fn rotate_selections(cx: &mut Context, direction: Direction) {

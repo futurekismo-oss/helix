@@ -69,6 +69,7 @@
 | `clipboard-provider` | Which API to use for clipboard interaction. One of `pasteboard` (MacOS), `wayland`, `x-clip`, `x-sel`, `win32-yank`, `termux`, `tmux`, `windows`, `termcode`, `none`, or a custom command set. | Platform and environment specific. |
 | `editor-config` | Whether to read settings from [EditorConfig](https://editorconfig.org) files | `true` |
 | `rainbow-brackets` | Whether to render rainbow colors for matching brackets. Requires tree-sitter `rainbows.scm` queries for the language. | `false` |
+| `spellcheck` | Enable spellchecking with the built-in [`typos`](https://github.com/crate-ci/typos) dictionary, compiled into the editor. Only known misspellings are flagged, unknown words are left alone. New buffers start with spellchecking on when this is `true`; spellchecking for the current buffer can be toggled at any time with `Ctrl-,` (`toggle_spellcheck`) or `:toggle spellcheck`. Jump between mistakes with `]s` and `[s` and apply the first correction with `fix_spellcheck`. | `false` |
 | `kitty-keyboard-protocol` | Whether to enable Kitty Keyboard Protocol. Can be `enabled`, `disabled` or `auto` | `"auto"` |
 
 [^3]: In most cases, you also need to enable the `auto-format` setting under `languages.toml`. You can find the reasoning [here](https://github.com/helix-editor/helix/discussions/9043#discussioncomment-7811497).

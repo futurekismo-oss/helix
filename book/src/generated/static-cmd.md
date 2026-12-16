@@ -217,6 +217,10 @@
 | `toggle_comments` | Comment/uncomment selections | normal: `` <C-c> ``, `` <space>c ``, select: `` <C-c> ``, `` <space>c `` |
 | `toggle_line_comments` | Line comment/uncomment selections | normal: `` <space><A-c> ``, select: `` <space><A-c> `` |
 | `toggle_block_comments` | Block comment/uncomment selections | normal: `` <space>C ``, select: `` <space>C `` |
+| `toggle_spellcheck` | Toggle spellcheck for the current buffer | normal: `` <C-,> ``, select: `` <C-,> ``, insert: `` <C-,> `` |
+| `goto_next_spellcheck` | Goto next spelling mistake | normal: `` ]s ``, select: `` ]s `` |
+| `goto_prev_spellcheck` | Goto previous spelling mistake | normal: `` [s ``, select: `` [s `` |
+| `fix_spellcheck` | Replace spelling mistake under cursor with its first correction |  |
 | `rotate_selections_forward` | Rotate selections forward | normal: `` ) ``, select: `` ) `` |
 | `rotate_selections_backward` | Rotate selections backward | normal: `` ( ``, select: `` ( `` |
 | `rotate_selection_contents_forward` | Rotate selection contents forward | normal: `` <A-)> ``, select: `` <A-)> `` |

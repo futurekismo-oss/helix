@@ -145,6 +145,10 @@ impl EditorView {
 
         Self::doc_diagnostics_highlights_into(doc, theme, &mut overlays);
 
+        if let Some(overlay) = Self::doc_spellcheck_highlights(doc, theme) {
+            overlays.push(overlay);
+        }
+
         if is_focused {
             if config.lsp.auto_document_highlight {
                 if let Some(overlay) = Self::doc_document_highlights(doc, view, theme) {
@@ -471,6 +475,28 @@ impl EditorView {
                 ranges: error_vec,
             },
         ]);
+    }
+
+    /// Get highlight spans for spelling mistakes in the document.
+    pub fn doc_spellcheck_highlights(doc: &Document, theme: &Theme) -> Option<OverlayHighlights> {
+        if !doc.spellcheck_enabled() {
+            return None;
+        }
+        let ranges: Vec<ops::Range<usize>> = doc
+            .spellcheck_typos()
+            .iter()
+            .map(|typo| typo.range.clone())
+            .collect();
+        if ranges.is_empty() {
+            return None;
+        }
+
+        let highlight = theme
+            .find_highlight_exact("spellcheck")
+            .or_else(|| theme.find_highlight_exact("diagnostic.warning"))
+            .or_else(|| theme.find_highlight_exact("diagnostic"))?;
+
+        Some(OverlayHighlights::Homogeneous { highlight, ranges })
     }
 
     pub fn doc_document_highlights(

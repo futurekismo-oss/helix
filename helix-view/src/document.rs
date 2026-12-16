@@ -47,6 +47,7 @@ use crate::{
     editor::Config,
     events::{DocumentDidChange, SelectionDidChange},
     expansion,
+    spellcheck::{self, SpellTypo},
     view::ViewPosition,
     DocumentId, Editor, Theme, View, ViewId,
 };
@@ -205,6 +206,13 @@ pub struct Document {
     pub(crate) modified_since_accessed: bool,
 
     pub(crate) diagnostics: Vec<Diagnostic>,
+    /// Whether spellchecking is enabled for this document. Seeded from the
+    /// editor config when the document is created and toggled per buffer at
+    /// runtime.
+    spellcheck_enabled: bool,
+    /// Known misspellings in the current text, kept up to date on each
+    /// change while `spellcheck_enabled` is set. Empty when disabled.
+    spellcheck_typos: Vec<SpellTypo>,
     pub(crate) language_servers: HashMap<LanguageServerName, Arc<Client>>,
 
     diff_handle: Option<DiffHandle>,
@@ -746,10 +754,11 @@ impl Document {
     ) -> Self {
         let (encoding, has_bom) = encoding_with_bom_info.unwrap_or((encoding::UTF_8, false));
         let line_ending = config.load().default_line_ending.into();
+        let spellcheck_enabled = config.load().spellcheck;
         let changes = ChangeSet::new(text.slice(..));
         let old_state = None;
 
-        Self {
+        let mut doc = Self {
             id: DocumentId::default(),
             active_snippet: None,
             path: None,
@@ -772,6 +781,8 @@ impl Document {
             changes,
             old_state,
             diagnostics: Vec::new(),
+            spellcheck_enabled,
+            spellcheck_typos: Vec::new(),
             version: 0,
             history: Cell::new(History::default()),
             savepoints: Vec::new(),
@@ -796,7 +807,12 @@ impl Document {
             previous_diagnostic_ids: HashMap::new(),
             pull_diagnostic_controller: TaskController::new(),
             document_link_controller: TaskController::new(),
+        };
+
+        if doc.spellcheck_enabled {
+            doc.refresh_spellcheck();
         }
+        doc
     }
 
     pub fn default(
@@ -1629,6 +1645,10 @@ impl Document {
             )
         });
 
+        if self.spellcheck_enabled {
+            self.refresh_spellcheck();
+        }
+
         // Update the inlay hint annotations' positions, helping ensure they are displayed in the proper place
         let apply_inlay_hint_changes = |annotations: &mut Vec<InlineAnnotation>| {
             changes.update_positions(
@@ -2330,6 +2350,40 @@ impl Document {
     #[inline]
     pub fn diagnostics(&self) -> &[Diagnostic] {
         &self.diagnostics
+    }
+
+    /// Whether spellchecking is enabled for this document.
+    pub fn spellcheck_enabled(&self) -> bool {
+        self.spellcheck_enabled
+    }
+
+    /// Known misspellings in the document, in document order. Empty when
+    /// spellchecking is disabled.
+    pub fn spellcheck_typos(&self) -> &[SpellTypo] {
+        &self.spellcheck_typos
+    }
+
+    /// Enable or disable spellchecking for this document, recomputing or
+    /// clearing the current misspellings.
+    pub fn set_spellcheck_enabled(&mut self, enabled: bool) {
+        self.spellcheck_enabled = enabled;
+        if enabled {
+            self.refresh_spellcheck();
+        } else {
+            self.spellcheck_typos.clear();
+        }
+    }
+
+    /// Recompute the misspellings in the current text. Does nothing when
+    /// spellchecking is disabled for this document.
+    pub fn refresh_spellcheck(&mut self) {
+        self.spellcheck_typos = if self.spellcheck_enabled {
+            // Spellchecking is opt-in per document, so the cost of checking
+            // the whole text on each change only applies where it is on.
+            spellcheck::check(&self.text.to_string())
+        } else {
+            Vec::new()
+        };
     }
 
     pub fn replace_diagnostics(
