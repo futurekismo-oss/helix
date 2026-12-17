@@ -7,9 +7,17 @@
 //! and identifiers are left alone, which keeps the feature usable on source
 //! code. Tokenization also skips URLs, e-mail addresses, hex literals and
 //! similar tokens that `typos` ignores.
+//!
+//! The dictionary is a list of known corrections, so it misses typo variants
+//! that nobody listed, for example `helllo`. For those, a conservative
+//! supplement checks words against the correction vocabulary itself: a word
+//! is flagged only when a repeated-letter fix, or a single transposition,
+//! produces exactly one known valid word.
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 use std::ops::Range;
+use std::sync::LazyLock;
 
 use helix_event::register_hook;
 use typos::tokens::{Case, Tokenizer};
@@ -70,8 +78,15 @@ impl typos::Dictionary for BuiltInDictionary {
 
         let Some(corrections) = typos_dict::WORD.find(&UniCase::new(word.token())).copied() else {
             // Unknown word. `typos` treats it as possibly valid instead of
-            // flagging every word it does not know.
-            return None;
+            // flagging every word it does not know. The supplement below
+            // only fires for narrow typo patterns with a unique fix.
+            return supplement_correction(word.token()).map(|correction| {
+                let mut status = Status::Corrections(vec![Cow::Owned(correction)]);
+                for correction in status.corrections_mut() {
+                    case_correct(correction, word.case());
+                }
+                status
+            });
         };
 
         let mut status = if corrections.is_empty() {
@@ -88,6 +103,97 @@ impl typos::Dictionary for BuiltInDictionary {
             case_correct(correction, word.case());
         }
         Some(status)
+    }
+}
+
+/// Every correction in the `typos` dictionary, used as a vocabulary of
+/// valid words for the supplement below.
+static VALID_WORDS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    typos_dict::WORD
+        .map
+        .values()
+        .flat_map(|corrections| corrections.iter().copied())
+        .collect()
+});
+
+fn add_candidate(candidates: &mut Vec<String>, candidate: String) {
+    if VALID_WORDS.contains(candidate.as_str()) && !candidates.contains(&candidate) {
+        candidates.push(candidate);
+    }
+}
+
+/// Find a correction for a word the dictionary does not know.
+///
+/// Only two narrow patterns are considered, and only when they produce
+/// exactly one valid word: fixing a repeated letter (collapsing or doubling
+/// a letter run), or a single transposition of adjacent letters. This
+/// catches variants missing from the dictionary such as `helllo` without
+/// flagging ordinary identifiers.
+fn supplement_correction(token: &str) -> Option<String> {
+    if token.len() < 4 || !token.is_ascii() {
+        return None;
+    }
+    let word = token.to_ascii_lowercase();
+    if !word.bytes().all(|byte| byte.is_ascii_alphabetic()) {
+        return None;
+    }
+    if VALID_WORDS.contains(word.as_str()) {
+        return None;
+    }
+
+    let chars: Vec<char> = word.chars().collect();
+    let mut candidates: Vec<String> = Vec::new();
+
+    // Repeated letter fixes: change each run to one or two copies, and
+    // double each single letter once.
+    let mut start = 0;
+    while start < chars.len() {
+        let mut end = start + 1;
+        while end < chars.len() && chars[end] == chars[start] {
+            end += 1;
+        }
+        let run = end - start;
+        if run >= 2 {
+            for replacement in [1usize, 2] {
+                if replacement != run {
+                    let mut candidate = String::with_capacity(word.len());
+                    candidate.extend(&chars[..start]);
+                    for _ in 0..replacement {
+                        candidate.push(chars[start]);
+                    }
+                    candidate.extend(&chars[end..]);
+                    add_candidate(&mut candidates, candidate);
+                }
+            }
+        } else {
+            let mut candidate = String::with_capacity(word.len() + 1);
+            candidate.extend(&chars[..=start]);
+            candidate.push(chars[start]);
+            candidate.extend(&chars[start + 1..]);
+            add_candidate(&mut candidates, candidate);
+        }
+        start = end;
+    }
+    if candidates.len() > 1 {
+        return None;
+    }
+    if candidates.len() == 1 {
+        return candidates.into_iter().next();
+    }
+
+    // Single transpositions of adjacent letters.
+    for index in 0..chars.len().saturating_sub(1) {
+        if chars[index] == chars[index + 1] {
+            continue;
+        }
+        let mut candidate = chars.clone();
+        candidate.swap(index, index + 1);
+        add_candidate(&mut candidates, candidate.into_iter().collect());
+    }
+    if candidates.len() == 1 {
+        candidates.into_iter().next()
+    } else {
+        None
     }
 }
 
@@ -189,6 +295,24 @@ mod tests {
     #[test]
     fn leaves_unknown_words_alone() {
         assert!(check("hello xyzzyworld grapheme").is_empty());
+    }
+
+    #[test]
+    fn flags_repeated_letter_typos_missing_from_the_dictionary() {
+        // `helllo` is not a key in `typos-dict`, so this comes from the
+        // supplement in `correct_word`.
+        let typos = check("helllo writting");
+
+        assert_eq!(typos.len(), 2);
+        assert_eq!(typos[0].typo, "helllo");
+        assert_eq!(typos[0].corrections, ["hello"]);
+        assert_eq!(typos[1].typo, "writting");
+        assert_eq!(typos[1].corrections, ["writing"]);
+    }
+
+    #[test]
+    fn supplement_leaves_code_words_alone() {
+        assert!(check("serde auth token cache").is_empty());
     }
 
     #[test]
