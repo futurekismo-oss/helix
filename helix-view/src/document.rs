@@ -2409,6 +2409,45 @@ impl Document {
         self.fold_ranges = ranges;
     }
 
+    /// Lines to pin at the top of a view for sticky scroll: the start
+    /// lines of the syntax ancestors of the first visible line, outermost
+    /// first, at most three. Empty when sticky scroll is disabled, when
+    /// there is no syntax tree, or when the view starts at the first line.
+    pub fn sticky_scroll_lines(&self, view_id: ViewId) -> Vec<usize> {
+        if !self.config.load().sticky_scroll {
+            return Vec::new();
+        }
+        let Some(syntax) = self.syntax.as_ref() else {
+            return Vec::new();
+        };
+        let text = self.text.slice(..);
+        let anchor = self.view_offset(view_id).anchor.min(text.len_chars());
+        let anchor_line = text.char_to_line(anchor);
+        if anchor_line == 0 {
+            return Vec::new();
+        }
+        let anchor_byte = text.char_to_byte(anchor) as u32;
+        let Some(node) = syntax.named_descendant_for_byte_range(anchor_byte, anchor_byte) else {
+            return Vec::new();
+        };
+
+        let mut lines = Vec::new();
+        let mut current = node;
+        while let Some(parent) = current.parent() {
+            let start = text.byte_to_char(parent.start_byte() as usize);
+            let start_line = text.char_to_line(start);
+            if start_line < anchor_line && lines.last() != Some(&start_line) {
+                lines.push(start_line);
+            }
+            current = parent;
+        }
+        lines.sort_unstable();
+        lines.dedup();
+        let keep_from = lines.len().saturating_sub(3);
+        lines.drain(..keep_from);
+        lines
+    }
+
     /// Enable or disable spellchecking for this document, recomputing or
     /// clearing the current misspellings.
     pub fn set_spellcheck_enabled(&mut self, enabled: bool) {

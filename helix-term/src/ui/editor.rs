@@ -239,6 +239,27 @@ impl EditorView {
             Self::render_diagnostics(doc, view, inner, surface, theme);
         }
 
+        // Sticky scroll lines pinned above the text area.
+        let sticky_lines = doc.sticky_scroll_lines(view.id);
+        let sticky_count = inner.y.saturating_sub(area.y) as usize;
+        if !sticky_lines.is_empty() && sticky_count > 0 {
+            let style = theme.get("ui.virtual");
+            let text = doc.text().slice(..);
+            let visible: Vec<usize> = sticky_lines
+                .iter()
+                .rev()
+                .take(sticky_count)
+                .rev()
+                .copied()
+                .collect();
+            for (index, line) in visible.iter().enumerate() {
+                let y = inner.y - sticky_count as u16 + index as u16;
+                let raw: std::borrow::Cow<str> = text.line(*line).into();
+                let display = raw.trim_end_matches(['\n', '\r']).replace('\t', "    ");
+                surface.set_stringn(inner.x, y, &display, inner.width as usize, style);
+            }
+        }
+
         let statusline_area = view
             .area
             .clip_top(view.area.height.saturating_sub(1))
