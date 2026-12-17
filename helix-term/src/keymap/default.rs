@@ -312,6 +312,7 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
             "?" => rsearch,
             "n" => search_next,
             "N" => search_prev,
+            "f" => toggle_fold,
         },
         "Z" => { "View" sticky=true
             "z" | "c" => align_view_center,
@@ -329,6 +330,7 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
             "?" => rsearch,
             "n" => search_next,
             "N" => search_prev,
+            "f" => toggle_fold,
         },
 
         "\"" => select_register,

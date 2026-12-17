@@ -279,6 +279,15 @@ pub struct TextAnnotations<'a> {
     inline_annotations: Vec<Layer<'a, InlineAnnotation, Option<Highlight>>>,
     overlays: Vec<Layer<'a, Overlay, Option<Highlight>>>,
     line_annotations: Vec<(Cell<usize>, RawBox<dyn LineAnnotation + 'a>)>,
+    /// Inline annotations owned by this struct, for annotations computed
+    /// from document state at render time rather than stored in the
+    /// document. Must be sorted by `char_idx`.
+    owned_inline_annotations: Vec<InlineAnnotation>,
+    owned_inline_index: Cell<usize>,
+    /// Character ranges whose graphemes are skipped entirely during
+    /// iteration, used for folding. Must be sorted and non-overlapping.
+    concealed_ranges: Vec<Range<usize>>,
+    concealed_index: Cell<usize>,
 }
 
 impl Debug for TextAnnotations<'_> {
@@ -297,6 +306,49 @@ impl<'a> TextAnnotations<'a> {
         reset_pos(&self.overlays, char_idx, |annot| annot.char_idx);
         for (next_anchor, layer) in &self.line_annotations {
             next_anchor.set(unsafe { layer.get().reset_pos(char_idx) });
+        }
+        self.owned_inline_index.set(
+            self.owned_inline_annotations
+                .partition_point(|annot| annot.char_idx < char_idx),
+        );
+        self.concealed_index.set(
+            self.concealed_ranges
+                .partition_point(|range| range.end <= char_idx),
+        );
+    }
+
+    /// Add inline annotations owned by this struct. They must be sorted by
+    /// `char_idx` and are shown before borrowed layers at the same position.
+    pub fn add_owned_inline_annotations(
+        &mut self,
+        annotations: Vec<InlineAnnotation>,
+    ) -> &mut Self {
+        self.owned_inline_annotations.extend(annotations);
+        self.owned_inline_annotations
+            .sort_by_key(|annot| annot.char_idx);
+        self
+    }
+
+    /// Add character ranges to conceal during iteration. The ranges must
+    /// be sorted and non-overlapping. Graphemes inside a range are skipped
+    /// completely, including their newlines.
+    pub fn add_concealed_ranges(&mut self, ranges: Vec<Range<usize>>) -> &mut Self {
+        self.concealed_ranges.extend(ranges);
+        self.concealed_ranges.sort_by_key(|range| range.start);
+        self
+    }
+
+    /// The concealed range containing `char_idx`, if any.
+    pub(crate) fn concealed_range_at(&self, char_idx: usize) -> Option<Range<usize>> {
+        loop {
+            let range = self.concealed_ranges.get(self.concealed_index.get())?;
+            if char_idx < range.start {
+                return None;
+            }
+            if char_idx < range.end {
+                return Some(range.clone());
+            }
+            self.concealed_index.set(self.concealed_index.get() + 1);
         }
     }
 
@@ -374,6 +426,16 @@ impl<'a> TextAnnotations<'a> {
         &self,
         char_idx: usize,
     ) -> Option<(&InlineAnnotation, Option<Highlight>)> {
+        if let Some(annot) = self
+            .owned_inline_annotations
+            .get(self.owned_inline_index.get())
+        {
+            if annot.char_idx == char_idx {
+                self.owned_inline_index
+                    .set(self.owned_inline_index.get() + 1);
+                return Some((annot, None));
+            }
+        }
         self.inline_annotations.iter().find_map(|layer| {
             let annotation = layer.consume(char_idx, |annot| annot.char_idx)?;
             Some((annotation, layer.metadata))

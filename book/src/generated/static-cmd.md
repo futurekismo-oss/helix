@@ -223,6 +223,9 @@
 | `fix_spellcheck` | Replace spelling mistake under cursor with its first correction |  |
 | `markdown_preview` | Open a rendered Markdown preview in a vertical split |  |
 | `table_view` | Open a CSV or TSV table view in a vertical split |  |
+| `toggle_fold` | Fold or unfold at cursor | normal: `` Zf ``, `` zf ``, select: `` Zf ``, `` zf `` |
+| `fold_all` | Fold all |  |
+| `unfold_all` | Unfold all |  |
 | `rotate_selections_forward` | Rotate selections forward | normal: `` ) ``, select: `` ) `` |
 | `rotate_selections_backward` | Rotate selections backward | normal: `` ( ``, select: `` ( `` |
 | `rotate_selection_contents_forward` | Rotate selection contents forward | normal: `` <A-)> ``, select: `` <A-)> `` |

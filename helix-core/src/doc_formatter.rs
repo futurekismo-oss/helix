@@ -262,10 +262,47 @@ impl<'t> DocumentFormatter<'t> {
         let (grapheme, source) =
             if let Some((grapheme, highlight)) = self.next_inline_annotation_grapheme(char_pos) {
                 (grapheme.into(), GraphemeSource::VirtualText { highlight })
-            } else if let Some(grapheme) = self.graphemes.next() {
-                let codepoints = grapheme.len_chars() as u32;
+            } else if let Some(mut grapheme) = self.graphemes.next() {
+                let mut codepoints = grapheme.len_chars() as u32;
+                let mut visible_char_pos = char_pos;
 
-                let overlay = self.annotations.overlay_at(char_pos);
+                if let Some(range) = self.annotations.concealed_range_at(char_pos) {
+                    // Skip the graphemes inside the concealed range, used
+                    // for folding. The grapheme returned below is the first
+                    // visible one after the range, with codepoints covering
+                    // the skipped chars plus its own, so caller char
+                    // accounting stays correct. Skipped newlines advance
+                    // the line counter but not the visual row.
+                    let mut skipped = 0usize;
+                    let mut grapheme_start = char_pos;
+                    loop {
+                        if grapheme_start >= range.end {
+                            break;
+                        }
+                        let skipped_grapheme: Grapheme<'_> = Cow::from(grapheme).into();
+                        if skipped_grapheme == Grapheme::Newline {
+                            self.line_pos += 1;
+                        }
+                        skipped += grapheme.len_chars();
+                        grapheme_start += grapheme.len_chars();
+                        match self.graphemes.next() {
+                            Some(next) => grapheme = next,
+                            None => {
+                                self.exhausted = true;
+                                return Some(GraphemeWithSource {
+                                    grapheme: Grapheme::Other { g: " ".into() },
+                                    source: GraphemeSource::Document {
+                                        codepoints: skipped as u32,
+                                    },
+                                });
+                            }
+                        }
+                    }
+                    visible_char_pos = grapheme_start;
+                    codepoints = (skipped + grapheme.len_chars()) as u32;
+                }
+
+                let overlay = self.annotations.overlay_at(visible_char_pos);
                 let grapheme = match overlay {
                     Some((overlay, _)) => overlay.grapheme.as_str().into(),
                     None => Cow::from(grapheme).into(),

@@ -11,12 +11,15 @@ use crate::{
 use helix_core::{
     char_idx_at_visual_offset,
     doc_formatter::TextFormat,
-    text_annotations::TextAnnotations,
+    text_annotations::{InlineAnnotation, TextAnnotations},
     visual_offset_from_anchor, visual_offset_from_block, Position, RopeSlice, Selection,
     VisualOffsetError::{PosAfterMaxRow, PosBeforeAnchorRow},
 };
 
-use std::{collections::VecDeque, fmt};
+use std::{
+    collections::{HashSet, VecDeque},
+    fmt,
+};
 
 const JUMP_LIST_CAPACITY: usize = 30;
 
@@ -154,6 +157,10 @@ pub struct View {
     /// used to store previous selections of tree-sitter objects
     /// (document_id, version)
     pub object_selections: Vec<((DocumentId, i32), Selection)>,
+    /// Start character indices of folds folded in this view, into the
+    /// current document's fold ranges. Entries that no longer match a fold
+    /// range after an edit simply stop having an effect.
+    pub folded_ranges: HashSet<usize>,
     /// all gutter-related configuration settings, used primarily for gutter rendering
     pub gutters: GutterConfig,
     // HACKS: there should really only be a global diagnostics handler (the
@@ -190,6 +197,7 @@ impl View {
             docs_access_history: Vec::new(),
             last_modified_docs: [None, None],
             object_selections: Vec::new(),
+            folded_ranges: HashSet::new(),
             gutters,
             diagnostics_handler: DiagnosticsHandler::new(),
         }
@@ -501,6 +509,47 @@ impl View {
                 }
 
                 text_annotations.add_inline_annotations(color_swatches_padding, None);
+            }
+        }
+
+        if !self.folded_ranges.is_empty() {
+            let text = doc.text().slice(..);
+            let mut concealed = Vec::new();
+            let mut placeholders = Vec::new();
+            let mut outermost_end = 0usize;
+            for range in doc.fold_ranges() {
+                if !self.folded_ranges.contains(&range.start) || range.start < outermost_end {
+                    continue;
+                }
+                let first_line = text.char_to_line(range.start);
+                let last_line = text.char_to_line(
+                    range
+                        .end
+                        .saturating_sub(1)
+                        .min(text.len_chars().saturating_sub(1)),
+                );
+                if last_line <= first_line {
+                    continue;
+                }
+                let concealed_start = text.line_to_char(first_line + 1);
+                let concealed_end = if last_line + 1 < text.len_lines() {
+                    text.line_to_char(last_line + 1)
+                } else {
+                    text.len_chars()
+                };
+                if concealed_start >= concealed_end {
+                    continue;
+                }
+                concealed.push(concealed_start..concealed_end);
+                placeholders.push(InlineAnnotation::new(
+                    concealed_start - 1,
+                    format!(" ⋯ {} lines ", last_line - first_line),
+                ));
+                outermost_end = range.end;
+            }
+            if !concealed.is_empty() {
+                text_annotations.add_concealed_ranges(concealed);
+                text_annotations.add_owned_inline_annotations(placeholders);
             }
         }
 

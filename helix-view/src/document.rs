@@ -213,6 +213,9 @@ pub struct Document {
     /// Known misspellings in the current text, kept up to date on each
     /// change while `spellcheck_enabled` is set. Empty when disabled.
     spellcheck_typos: Vec<SpellTypo>,
+    /// Foldable regions in the current text as character ranges, from the
+    /// language's `folds.scm` query. Recomputed when the syntax tree changes.
+    fold_ranges: Vec<std::ops::Range<usize>>,
     pub(crate) language_servers: HashMap<LanguageServerName, Arc<Client>>,
 
     diff_handle: Option<DiffHandle>,
@@ -783,6 +786,7 @@ impl Document {
             diagnostics: Vec::new(),
             spellcheck_enabled,
             spellcheck_typos: Vec::new(),
+            fold_ranges: Vec::new(),
             version: 0,
             history: Cell::new(History::default()),
             savepoints: Vec::new(),
@@ -1450,6 +1454,7 @@ impl Document {
                 })
                 .ok()
         });
+        self.update_fold_ranges();
     }
 
     /// Set the programming language for the file if you know the language but don't have the
@@ -1598,6 +1603,7 @@ impl Document {
                 self.syntax = None;
             }
         }
+        self.update_fold_ranges();
 
         // TODO: all of that should likely just be hooks
         // start computing the diff in parallel
@@ -2361,6 +2367,46 @@ impl Document {
     /// spellchecking is disabled.
     pub fn spellcheck_typos(&self) -> &[SpellTypo] {
         &self.spellcheck_typos
+    }
+
+    /// Foldable regions in the document as character ranges, sorted by
+    /// start. Empty when the language has no `folds.scm` query.
+    pub fn fold_ranges(&self) -> &[std::ops::Range<usize>] {
+        &self.fold_ranges
+    }
+
+    /// Recompute fold ranges from the current syntax tree.
+    pub fn update_fold_ranges(&mut self) {
+        self.fold_ranges.clear();
+        let Some(syntax) = self.syntax.as_ref() else {
+            return;
+        };
+        let loader = self.syn_loader.load();
+        let Some(query) = loader.fold_query(syntax.root_language()) else {
+            return;
+        };
+        let slice = self.text.slice(..);
+        let root = syntax.tree().root_node();
+        let Some(nodes) = query.capture_nodes("fold", &root, slice) else {
+            return;
+        };
+
+        let mut ranges = Vec::new();
+        for node in nodes {
+            let start = slice.byte_to_char(node.start_byte());
+            let end = slice.byte_to_char(node.end_byte());
+            if end <= start {
+                continue;
+            }
+            let first_line = slice.char_to_line(start);
+            let last_line = slice.char_to_line(end.saturating_sub(1));
+            if last_line > first_line {
+                ranges.push(start..end);
+            }
+        }
+        ranges.sort();
+        ranges.dedup();
+        self.fold_ranges = ranges;
     }
 
     /// Enable or disable spellchecking for this document, recomputing or

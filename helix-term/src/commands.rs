@@ -528,6 +528,9 @@ impl MappableCommand {
         fix_spellcheck, "Replace spelling mistake under cursor with its first correction",
         markdown_preview, "Open a rendered Markdown preview in a vertical split",
         table_view, "Open a CSV or TSV table view in a vertical split",
+        toggle_fold, "Fold or unfold at cursor",
+        fold_all, "Fold all",
+        unfold_all, "Unfold all",
         rotate_selections_forward, "Rotate selections forward",
         rotate_selections_backward, "Rotate selections backward",
         rotate_selection_contents_forward, "Rotate selection contents forward",
@@ -5954,6 +5957,74 @@ fn render_csv_table(text: &str) -> String {
         }
     }
     rendered
+}
+
+fn toggle_fold(cx: &mut Context) {
+    let (has_folds, target, folded) = {
+        let (view, doc) = current!(cx.editor);
+        let text = doc.text().slice(..);
+        let cursor_line = text.char_to_line(doc.selection(view.id).primary().cursor(text));
+        let target = doc
+            .fold_ranges()
+            .iter()
+            .filter_map(|range| {
+                let first_line = text.char_to_line(range.start);
+                let last_line = text.char_to_line(range.end.saturating_sub(1));
+                (first_line <= cursor_line && cursor_line <= last_line)
+                    .then_some((range.start, last_line - first_line))
+            })
+            .min_by_key(|&(_, span)| span)
+            .map(|(start, _)| start);
+        let folded = target.is_some_and(|start| view.folded_ranges.contains(&start));
+        (!doc.fold_ranges().is_empty(), target, folded)
+    };
+
+    if !has_folds {
+        cx.editor.set_error("No folds available for this language");
+        return;
+    }
+    let Some(start) = target else {
+        cx.editor.set_error("No fold at cursor");
+        return;
+    };
+
+    let (view, _) = current!(cx.editor);
+    if folded {
+        view.folded_ranges.remove(&start);
+        cx.editor.set_status("Unfolded");
+    } else {
+        view.folded_ranges.insert(start);
+        cx.editor.set_status("Folded");
+    }
+}
+
+fn fold_all(cx: &mut Context) {
+    let count = {
+        let (view, doc) = current!(cx.editor);
+        let starts: Vec<usize> = doc.fold_ranges().iter().map(|range| range.start).collect();
+        let count = starts.len();
+        view.folded_ranges.extend(starts);
+        count
+    };
+    if count == 0 {
+        cx.editor.set_error("No folds available for this language");
+    } else {
+        cx.editor.set_status(format!("Folded {count} folds"));
+    }
+}
+
+fn unfold_all(cx: &mut Context) {
+    let count = {
+        let (view, _) = current!(cx.editor);
+        let count = view.folded_ranges.len();
+        view.folded_ranges.clear();
+        count
+    };
+    if count == 0 {
+        cx.editor.set_status("No folds to unfold");
+    } else {
+        cx.editor.set_status(format!("Unfolded {count} folds"));
+    }
 }
 
 fn rotate_selections(cx: &mut Context, direction: Direction) {
