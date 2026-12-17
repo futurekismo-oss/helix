@@ -421,6 +421,7 @@ impl MappableCommand {
         lsp_or_syntax_workspace_symbol_picker, "Open workspace symbol picker from LSP or syntax information",
         diagnostics_picker, "Open diagnostic picker",
         workspace_diagnostics_picker, "Open workspace diagnostic picker",
+        notifications_picker, "Open notification history picker",
         last_picker, "Open last picker",
         insert_at_line_start, "Insert at start of line",
         insert_at_line_end, "Insert at end of line",
@@ -3325,6 +3326,74 @@ impl PathStyleConfig {
 
         Cell::from(Spans::from(spans))
     }
+}
+
+fn notifications_picker(cx: &mut Context) {
+    use helix_core::diagnostic::Severity;
+
+    struct NotificationMeta {
+        time: String,
+        severity: String,
+        message: String,
+    }
+
+    let items: Vec<NotificationMeta> = cx
+        .editor
+        .notifications()
+        .iter()
+        .rev()
+        .map(|notification| {
+            let time: chrono::DateTime<chrono::Local> = notification.time.into();
+            NotificationMeta {
+                time: time.format("%H:%M:%S").to_string(),
+                severity: match notification.severity {
+                    Severity::Error => "error".to_owned(),
+                    Severity::Warning => "warning".to_owned(),
+                    Severity::Info => "info".to_owned(),
+                    Severity::Hint => "hint".to_owned(),
+                },
+                message: notification.message.to_string(),
+            }
+        })
+        .collect();
+
+    if items.is_empty() {
+        cx.editor.set_error("No notifications yet");
+        return;
+    }
+
+    let columns = [
+        PickerColumn::new("time", |item: &NotificationMeta, _| {
+            item.time.clone().into()
+        }),
+        PickerColumn::new("severity", |item: &NotificationMeta, _| {
+            item.severity.clone().into()
+        }),
+        PickerColumn::new("message", |item: &NotificationMeta, _| {
+            item.message.clone().into()
+        }),
+    ];
+
+    let picker = Picker::new(
+        columns,
+        2,
+        items,
+        PathStyleConfig::new(&cx.editor.theme),
+        |cx, item, _action| {
+            let register = cx.editor.config().default_yank_register;
+            match cx
+                .editor
+                .registers
+                .write(register, vec![item.message.clone()])
+            {
+                Ok(_) => cx
+                    .editor
+                    .set_status(format!("Copied to register [{register}]")),
+                Err(err) => cx.editor.set_error(err.to_string()),
+            }
+        },
+    );
+    cx.push_layer(Box::new(overlaid(picker)));
 }
 
 fn buffer_picker(cx: &mut Context) {

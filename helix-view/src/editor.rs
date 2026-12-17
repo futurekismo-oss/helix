@@ -44,6 +44,18 @@ use tokio::{
 use anyhow::{anyhow, bail, Error};
 
 pub use helix_core::diagnostic::Severity;
+
+/// How many notifications are kept in the history picker.
+pub const NOTIFICATION_HISTORY_CAPACITY: usize = 100;
+
+/// A status message that was shown to the user, kept for the notification
+/// history picker.
+#[derive(Debug, Clone)]
+pub struct Notification {
+    pub severity: Severity,
+    pub message: Cow<'static, str>,
+    pub time: std::time::SystemTime,
+}
 use helix_core::{
     auto_pairs::AutoPairs,
     diagnostic::DiagnosticProvider,
@@ -1300,6 +1312,10 @@ pub struct Editor {
     pub last_selection: Option<Selection>,
 
     pub status_msg: Option<(Cow<'static, str>, Severity)>,
+    /// Recent status messages, oldest first, capped at
+    /// `NOTIFICATION_HISTORY_CAPACITY`. Consecutive duplicates are not
+    /// recorded again.
+    pub notifications: VecDeque<Notification>,
     pub autoinfo: Option<Info>,
 
     pub config: Arc<dyn DynAccess<Config>>,
@@ -1442,6 +1458,7 @@ impl Editor {
                 |config: &Config| &config.clipboard_provider,
             ))),
             status_msg: None,
+            notifications: VecDeque::new(),
             autoinfo: None,
             idle_timer: Box::pin(sleep(conf.idle_timeout)),
             redraw_timer: Box::pin(sleep(Duration::MAX)),
@@ -1528,10 +1545,32 @@ impl Editor {
         self.status_msg = None;
     }
 
+    fn record_notification(&mut self, message: &Cow<'static, str>, severity: Severity) {
+        if let Some(last) = self.notifications.back() {
+            if last.severity == severity && last.message == *message {
+                return;
+            }
+        }
+        if self.notifications.len() >= NOTIFICATION_HISTORY_CAPACITY {
+            self.notifications.pop_front();
+        }
+        self.notifications.push_back(Notification {
+            severity,
+            message: message.clone(),
+            time: std::time::SystemTime::now(),
+        });
+    }
+
+    /// Notifications shown to the user, oldest first.
+    pub fn notifications(&self) -> &VecDeque<Notification> {
+        &self.notifications
+    }
+
     #[inline]
     pub fn set_status<T: Into<Cow<'static, str>>>(&mut self, status: T) {
         let status = status.into();
         log::debug!("editor status: {}", status);
+        self.record_notification(&status, Severity::Info);
         self.status_msg = Some((status, Severity::Info));
     }
 
@@ -1539,6 +1578,7 @@ impl Editor {
     pub fn set_error<T: Into<Cow<'static, str>>>(&mut self, error: T) {
         let error = error.into();
         log::debug!("editor error: {}", error);
+        self.record_notification(&error, Severity::Error);
         self.status_msg = Some((error, Severity::Error));
     }
 
@@ -1546,6 +1586,7 @@ impl Editor {
     pub fn set_warning<T: Into<Cow<'static, str>>>(&mut self, warning: T) {
         let warning = warning.into();
         log::warn!("editor warning: {}", warning);
+        self.record_notification(&warning, Severity::Warning);
         self.status_msg = Some((warning, Severity::Warning));
     }
 
