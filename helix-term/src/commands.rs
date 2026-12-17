@@ -86,6 +86,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use ast_grep_core::Pattern;
+use ast_grep_language::{Language as _, LanguageExt as _, SupportLang};
 use helix_stdx::Url;
 use serde::de::{self, Deserialize, Deserializer};
 use std::sync::LazyLock;
@@ -532,6 +534,8 @@ impl MappableCommand {
         toggle_fold, "Fold or unfold at cursor",
         fold_all, "Fold all",
         unfold_all, "Unfold all",
+        ast_search, "Search the workspace for a structural AST pattern",
+        ast_replace, "Replace structural AST pattern matches across the workspace",
         rotate_selections_forward, "Rotate selections forward",
         rotate_selections_backward, "Rotate selections backward",
         rotate_selection_contents_forward, "Rotate selection contents forward",
@@ -6094,6 +6098,352 @@ fn unfold_all(cx: &mut Context) {
     } else {
         cx.editor.set_status(format!("Unfolded {count} folds"));
     }
+}
+
+/// One structural search hit in a file known to ast-grep.
+struct AstGrepMatch {
+    path: PathBuf,
+    line_start: usize,
+    line_end: usize,
+    /// Character column of the match start within its first line.
+    column: usize,
+    text: String,
+}
+
+/// Collect the files ast-grep can search: every open document with a
+/// supported path, using its in-memory text, plus supported files under the
+/// working directory that are not already open, following the file picker
+/// ignore rules.
+fn ast_grep_source_files(editor: &Editor) -> Vec<(PathBuf, String)> {
+    let mut files = Vec::new();
+    let mut seen: HashSet<PathBuf> = HashSet::new();
+
+    for doc in editor.documents() {
+        let Some(path) = doc.path() else { continue };
+        if SupportLang::from_path(path).is_none() {
+            continue;
+        }
+        seen.insert(path.canonicalize().unwrap_or_else(|_| path.to_path_buf()));
+        files.push((path.to_path_buf(), doc.text().to_string()));
+    }
+
+    let root = helix_stdx::env::current_working_dir();
+    if root.exists() {
+        let picker_config = editor.config().file_picker.clone();
+        let absolute_root = root.canonicalize().unwrap_or_else(|_| root.clone());
+        let dedup_symlinks = picker_config.deduplicate_links;
+        let walker = WalkBuilder::new(&root)
+            .hidden(picker_config.hidden)
+            .parents(picker_config.parents)
+            .ignore(picker_config.ignore)
+            .follow_links(picker_config.follow_symlinks)
+            .git_ignore(picker_config.git_ignore)
+            .git_global(picker_config.git_global)
+            .git_exclude(picker_config.git_exclude)
+            .max_depth(picker_config.max_depth)
+            .filter_entry(move |entry| filter_picker_entry(entry, &absolute_root, dedup_symlinks))
+            .add_custom_ignore_filename(helix_loader::config_dir().join("ignore"))
+            .add_custom_ignore_filename(".helix/ignore")
+            .build();
+
+        for entry in walker {
+            let Ok(entry) = entry else { continue };
+            let path = entry.into_path();
+            if !path.is_file() || SupportLang::from_path(&path).is_none() {
+                continue;
+            }
+            let key = path.canonicalize().unwrap_or_else(|_| path.clone());
+            if seen.contains(&key) {
+                continue;
+            }
+            if let Ok(contents) = std::fs::read_to_string(&path) {
+                if !contents.contains('\0') {
+                    files.push((path, contents));
+                }
+            }
+        }
+    }
+
+    files
+}
+
+/// Search every supported file for `pattern`. Returns the first pattern
+/// error when no supported file could parse the pattern, so an invalid
+/// pattern is reported instead of looking like an empty result.
+fn ast_grep_search(editor: &Editor, pattern_str: &str) -> Result<Vec<AstGrepMatch>, String> {
+    let mut matches = Vec::new();
+    let mut searched = 0usize;
+    let mut pattern_error: Option<String> = None;
+
+    for (path, source) in ast_grep_source_files(editor) {
+        let Some(lang) = SupportLang::from_path(&path) else {
+            continue;
+        };
+        let pattern = match Pattern::try_new(pattern_str, lang) {
+            Ok(pattern) => pattern,
+            Err(err) => {
+                pattern_error.get_or_insert_with(|| err.to_string());
+                continue;
+            }
+        };
+        searched += 1;
+        let root = lang.ast_grep(source.as_str());
+        for matched in root.root().find_all(pattern) {
+            let range = matched.range();
+            let line_start = matched.start_pos().line();
+            let line_end = matched.end_pos().line();
+            let column = source[..range.start]
+                .chars()
+                .rev()
+                .take_while(|ch| *ch != '\n')
+                .count();
+            let text = matched.text().trim().replace('\n', " ");
+            matches.push(AstGrepMatch {
+                path: path.clone(),
+                line_start,
+                line_end,
+                column,
+                text,
+            });
+        }
+    }
+
+    if searched == 0 {
+        if let Some(err) = pattern_error {
+            return Err(err);
+        }
+    }
+    Ok(matches)
+}
+
+/// Convert a byte offset in `source` to an LSP position using UTF-8 byte
+/// columns, matching `OffsetEncoding::Utf8`.
+fn ast_grep_byte_position(source: &str, byte: usize) -> helix_lsp::lsp::Position {
+    use helix_lsp::lsp::Position as LspPosition;
+
+    let byte = byte.min(source.len());
+    let upto = &source[..byte];
+    let line = upto.matches('\n').count() as u32;
+    let character = upto.rsplit('\n').next().unwrap_or("").len() as u32;
+    LspPosition::new(line, character)
+}
+
+/// Rewrite every match of `pattern_str` in every supported file. Edits go
+/// through the workspace edit application used by LSP code actions, so
+/// closed files are opened as modified buffers rather than written
+/// directly. Returns the number of replacements and files changed.
+fn ast_grep_replace(
+    editor: &mut Editor,
+    pattern_str: &str,
+    replacement: &str,
+) -> Result<(usize, usize), String> {
+    use helix_lsp::lsp::{Range as LspRange, TextEdit, WorkspaceEdit};
+
+    let mut changes: HashMap<Url, Vec<TextEdit>> = HashMap::new();
+    let mut searched = 0usize;
+    let mut pattern_error: Option<String> = None;
+
+    for (path, source) in ast_grep_source_files(editor) {
+        let Some(lang) = SupportLang::from_path(&path) else {
+            continue;
+        };
+        let pattern = match Pattern::try_new(pattern_str, lang) {
+            Ok(pattern) => pattern,
+            Err(err) => {
+                pattern_error.get_or_insert_with(|| err.to_string());
+                continue;
+            }
+        };
+        searched += 1;
+        let root = lang.ast_grep(source.as_str());
+        let edits = root.root().replace_all(pattern, replacement);
+        if edits.is_empty() {
+            continue;
+        }
+        let Ok(url) = Url::from_file_path(&path) else {
+            continue;
+        };
+        let text_edits = edits
+            .iter()
+            .map(|edit| {
+                let start = ast_grep_byte_position(&source, edit.position);
+                let end = ast_grep_byte_position(&source, edit.position + edit.deleted_length);
+                TextEdit {
+                    range: LspRange::new(start, end),
+                    new_text: String::from_utf8_lossy(&edit.inserted_text).into_owned(),
+                }
+            })
+            .collect();
+        changes.entry(url).or_default().extend(text_edits);
+    }
+
+    if searched == 0 {
+        if let Some(err) = pattern_error {
+            return Err(err);
+        }
+    }
+    if changes.is_empty() {
+        return Ok((0, 0));
+    }
+
+    let replacement_count: usize = changes.values().map(Vec::len).sum();
+    let file_count = changes.len();
+    let workspace_edit = WorkspaceEdit {
+        changes: Some(changes),
+        ..Default::default()
+    };
+    editor
+        .apply_workspace_edit(helix_lsp::OffsetEncoding::Utf8, &workspace_edit)
+        .map_err(|err| format!("{err:?}"))?;
+    Ok((replacement_count, file_count))
+}
+
+fn ast_search(cx: &mut Context) {
+    ui::prompt(
+        cx,
+        "ast pattern:".into(),
+        None,
+        ui::completers::none,
+        move |cx, input, event| {
+            if event != PromptEvent::Validate || input.is_empty() {
+                return;
+            }
+            let matches = match ast_grep_search(cx.editor, input) {
+                Ok(matches) => matches,
+                Err(err) => {
+                    cx.editor.set_error(format!("Invalid AST pattern: {err}"));
+                    return;
+                }
+            };
+            if matches.is_empty() {
+                cx.editor.set_error("No AST matches found");
+                return;
+            }
+            let callback = async move {
+                let call: job::Callback = job::Callback::EditorCompositor(Box::new(
+                    move |editor, compositor| {
+                        let columns = [
+                            PickerColumn::new(
+                                "path",
+                                |item: &AstGrepMatch, config: &PathStyleConfig| {
+                                    config.stylize(Some(&item.path), Some(item.line_start))
+                                },
+                            ),
+                            PickerColumn::new("location", |item: &AstGrepMatch, _| {
+                                format!("{}:{}", item.line_start + 1, item.column + 1).into()
+                            }),
+                            PickerColumn::new("contents", |item: &AstGrepMatch, _| {
+                                item.text.clone().into()
+                            }),
+                        ];
+                        let picker = Picker::new(
+                            columns,
+                            2,
+                            matches,
+                            PathStyleConfig::new(&editor.theme),
+                            |cx, item, action| {
+                                let doc = match cx.editor.open(&item.path, action) {
+                                    Ok(id) => doc_mut!(cx.editor, &id),
+                                    Err(err) => {
+                                        cx.editor.set_error(format!(
+                                            "Failed to open file '{}': {}",
+                                            item.path.display(),
+                                            err
+                                        ));
+                                        return;
+                                    }
+                                };
+                                let view = view_mut!(cx.editor);
+                                let text = doc.text();
+                                if item.line_start >= text.len_lines() {
+                                    cx.editor.set_error(
+                                        "The line you jumped to does not exist anymore because the file has changed.",
+                                    );
+                                    return;
+                                }
+                                let start =
+                                    text.line_to_char(item.line_start) + item.column;
+                                let start = start.min(text.len_chars());
+                                doc.set_selection(view.id, Selection::single(start, start));
+                                if action.align_view(view, doc.id()) {
+                                    align_view(doc, view, Align::Center);
+                                }
+                            },
+                        )
+                        .with_preview(|_editor, item| {
+                            Some((
+                                item.path.as_path().into(),
+                                Some((item.line_start, item.line_end)),
+                            ))
+                        });
+                        compositor.push(Box::new(overlaid(picker)));
+                    },
+                ));
+                Ok(call)
+            };
+            cx.jobs.callback(callback);
+        },
+    );
+}
+
+fn ast_replace(cx: &mut Context) {
+    ui::prompt(
+        cx,
+        "ast pattern:".into(),
+        None,
+        ui::completers::none,
+        move |cx, input, event| {
+            if event != PromptEvent::Validate || input.is_empty() {
+                return;
+            }
+            // Validate the pattern and check for matches before asking for
+            // the replacement, so a bad pattern fails here instead of
+            // after the second prompt.
+            match ast_grep_search(cx.editor, input) {
+                Ok(matches) if !matches.is_empty() => {}
+                Ok(_) => {
+                    cx.editor.set_error("No AST matches found");
+                    return;
+                }
+                Err(err) => {
+                    cx.editor.set_error(format!("Invalid AST pattern: {err}"));
+                    return;
+                }
+            }
+            let pattern = input.to_owned();
+            let callback = async move {
+                let call: job::Callback =
+                    job::Callback::EditorCompositor(Box::new(move |_editor, compositor| {
+                        let prompt = Prompt::new(
+                            "ast replacement:".into(),
+                            None,
+                            ui::completers::none,
+                            move |cx, input, event| {
+                                if event != PromptEvent::Validate {
+                                    return;
+                                }
+                                match ast_grep_replace(cx.editor, &pattern, input) {
+                                    Ok((0, 0)) => {
+                                        cx.editor.set_error("No AST matches found");
+                                    }
+                                    Ok((count, files)) => {
+                                        cx.editor.set_status(format!(
+                                            "AST replace: {count} replacements in {files} files"
+                                        ));
+                                    }
+                                    Err(err) => {
+                                        cx.editor.set_error(format!("AST replace failed: {err}"));
+                                    }
+                                }
+                            },
+                        );
+                        compositor.push(Box::new(prompt));
+                    }));
+                Ok(call)
+            };
+            cx.jobs.callback(callback);
+        },
+    );
 }
 
 fn rotate_selections(cx: &mut Context, direction: Direction) {

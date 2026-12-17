@@ -227,6 +227,8 @@
 | `toggle_fold` | Fold or unfold at cursor | normal: `` Zf ``, `` zf ``, select: `` Zf ``, `` zf `` |
 | `fold_all` | Fold all |  |
 | `unfold_all` | Unfold all |  |
+| `ast_search` | Search the workspace for a structural AST pattern |  |
+| `ast_replace` | Replace structural AST pattern matches across the workspace |  |
 | `rotate_selections_forward` | Rotate selections forward | normal: `` ) ``, select: `` ) `` |
 | `rotate_selections_backward` | Rotate selections backward | normal: `` ( ``, select: `` ( `` |
 | `rotate_selection_contents_forward` | Rotate selection contents forward | normal: `` <A-)> ``, select: `` <A-)> `` |
