@@ -279,7 +279,8 @@ impl<'t> DocumentFormatter<'t> {
                         if grapheme_start >= range.end {
                             break;
                         }
-                        let skipped_grapheme: Grapheme<'_> = Cow::from(grapheme).into();
+                        let skipped_grapheme =
+                            Grapheme::new(Cow::from(grapheme).into(), col, self.text_fmt.tab_width);
                         if skipped_grapheme == Grapheme::Newline {
                             self.line_pos += 1;
                         }
