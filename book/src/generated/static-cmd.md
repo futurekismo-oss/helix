@@ -221,6 +221,8 @@
 | `goto_next_spellcheck` | Goto next spelling mistake | normal: `` ]s ``, select: `` ]s `` |
 | `goto_prev_spellcheck` | Goto previous spelling mistake | normal: `` [s ``, select: `` [s `` |
 | `fix_spellcheck` | Replace spelling mistake under cursor with its first correction |  |
+| `markdown_preview` | Open a rendered Markdown preview in a vertical split |  |
+| `table_view` | Open a CSV or TSV table view in a vertical split |  |
 | `rotate_selections_forward` | Rotate selections forward | normal: `` ) ``, select: `` ) `` |
 | `rotate_selections_backward` | Rotate selections backward | normal: `` ( ``, select: `` ( `` |
 | `rotate_selection_contents_forward` | Rotate selection contents forward | normal: `` <A-)> ``, select: `` <A-)> `` |

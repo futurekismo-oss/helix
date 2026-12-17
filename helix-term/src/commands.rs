@@ -526,6 +526,8 @@ impl MappableCommand {
         goto_next_spellcheck, "Goto next spelling mistake",
         goto_prev_spellcheck, "Goto previous spelling mistake",
         fix_spellcheck, "Replace spelling mistake under cursor with its first correction",
+        markdown_preview, "Open a rendered Markdown preview in a vertical split",
+        table_view, "Open a CSV or TSV table view in a vertical split",
         rotate_selections_forward, "Rotate selections forward",
         rotate_selections_backward, "Rotate selections backward",
         rotate_selection_contents_forward, "Rotate selection contents forward",
@@ -5801,6 +5803,157 @@ fn fix_spellcheck(cx: &mut Context) {
     doc.apply(&transaction, view.id);
     cx.editor
         .set_status(format!("'{typo}' corrected to '{correction}'"));
+}
+
+/// Open `contents` in a new vertical split holding a scratch buffer.
+///
+/// Used by the Markdown preview and table view. The scratch buffer is
+/// detached from the source buffer, so edits in the source pane do not
+/// update it until the command is run again.
+fn open_preview_split(cx: &mut Context, contents: String) {
+    cx.editor.new_file(Action::VerticalSplit);
+    let (view, doc) = current!(cx.editor);
+    doc.readonly = true;
+    let transaction = Transaction::change(
+        doc.text(),
+        [(0, doc.text().len_chars(), Some(contents.into()))].into_iter(),
+    )
+    .with_selection(Selection::point(0));
+    doc.apply(&transaction, view.id);
+    doc.append_changes_to_history(view);
+}
+
+fn markdown_preview(cx: &mut Context) {
+    let contents = {
+        let (_, doc) = current!(cx.editor);
+        doc.text().to_string()
+    };
+    let rendered = crate::ui::markdown::rendered_text(&contents, cx.editor.syn_loader.clone());
+    open_preview_split(cx, rendered);
+    cx.editor
+        .set_status("Markdown preview. Close the split to return to the source.");
+}
+
+fn table_view(cx: &mut Context) {
+    let contents = {
+        let (_, doc) = current!(cx.editor);
+        doc.text().to_string()
+    };
+    let rendered = render_csv_table(&contents);
+    open_preview_split(cx, rendered);
+    cx.editor
+        .set_status("Table view. Close the split to return to the source.");
+}
+
+/// Split one CSV line on a delimiter, honoring double-quoted fields.
+fn split_csv_line(line: &str, delimiter: char) -> Vec<String> {
+    let mut fields = Vec::new();
+    let mut field = String::new();
+    let mut in_quotes = false;
+    let mut chars = line.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if in_quotes {
+            if ch == '"' {
+                if chars.peek() == Some(&'"') {
+                    field.push(ch);
+                    chars.next();
+                } else {
+                    in_quotes = false;
+                }
+            } else {
+                field.push(ch);
+            }
+        } else if ch == '"' && field.is_empty() {
+            in_quotes = true;
+        } else if ch == delimiter {
+            fields.push(std::mem::take(&mut field));
+        } else {
+            field.push(ch);
+        }
+    }
+    fields.push(field);
+    fields
+}
+
+/// Truncate a cell to a maximum display width, with an ellipsis.
+fn truncate_cell(cell: &str, max_width: usize) -> String {
+    use helix_core::unicode::width::UnicodeWidthStr;
+
+    if cell.width() <= max_width {
+        return cell.to_owned();
+    }
+    let mut truncated = String::new();
+    let mut width = 0;
+    for ch in cell.chars() {
+        let char_width = helix_core::unicode::width::UnicodeWidthChar::width(ch).unwrap_or(0);
+        if width + char_width >= max_width {
+            break;
+        }
+        truncated.push(ch);
+        width += char_width;
+    }
+    truncated.push('…');
+    truncated
+}
+
+/// Render CSV or TSV text as an aligned plain text table.
+fn render_csv_table(text: &str) -> String {
+    use helix_core::unicode::width::UnicodeWidthStr;
+
+    let first_line = text
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or("");
+    let delimiter = ['\t', ',', ';']
+        .into_iter()
+        .max_by_key(|candidate| first_line.matches(*candidate).count())
+        .unwrap_or(',');
+
+    let rows: Vec<Vec<String>> = text
+        .lines()
+        .filter(|line| !line.is_empty())
+        .map(|line| {
+            split_csv_line(line, delimiter)
+                .iter()
+                .map(|cell| truncate_cell(cell.trim(), 48))
+                .collect()
+        })
+        .collect();
+    if rows.is_empty() {
+        return String::new();
+    }
+
+    let column_count = rows.iter().map(Vec::len).max().unwrap_or(0);
+    let mut widths = vec![0usize; column_count];
+    for row in &rows {
+        for (index, cell) in row.iter().enumerate() {
+            widths[index] = widths[index].max(cell.width());
+        }
+    }
+
+    let mut rendered = String::new();
+    for (row_index, row) in rows.iter().enumerate() {
+        for index in 0..column_count {
+            if index > 0 {
+                rendered.push_str(" │ ");
+            }
+            let cell = row.get(index).map(String::as_str).unwrap_or("");
+            rendered.push_str(cell);
+            rendered.push_str(&" ".repeat(widths[index].saturating_sub(cell.width())));
+        }
+        rendered.push('\n');
+        if row_index == 0 && rows.len() > 1 {
+            rendered.push_str(
+                &widths
+                    .iter()
+                    .map(|width| "─".repeat(*width))
+                    .collect::<Vec<_>>()
+                    .join("─┼"),
+            );
+            rendered.push('\n');
+        }
+    }
+    rendered
 }
 
 fn rotate_selections(cx: &mut Context, direction: Direction) {
