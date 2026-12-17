@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "colibri";
             const default_dark_theme = "colibri";
-            window.path_to_searchindex_js = "searchindex-da19858a.js";
+            window.path_to_searchindex_js = "searchindex-8c3e3430.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c2fa7ea4.js"></script>
@@ -260,6 +260,7 @@
 <tr><td><code>editor-config</code></td><td>Whether to read settings from <a href="https://editorconfig.org">EditorConfig</a> files</td><td><code>true</code></td></tr>
 <tr><td><code>rainbow-brackets</code></td><td>Whether to render rainbow colors for matching brackets. Requires tree-sitter <code>rainbows.scm</code> queries for the language.</td><td><code>false</code></td></tr>
 <tr><td><code>spellcheck</code></td><td>Enable spellchecking with the built-in <a href="https://github.com/crate-ci/typos"><code>typos</code></a> dictionary, compiled into the editor. Only known misspellings are flagged, unknown words are left alone. New buffers start with spellchecking on when this is <code>true</code>; spellchecking for the current buffer can be toggled at any time with <code>Ctrl-,</code> (<code>toggle_spellcheck</code>) or <code>:toggle spellcheck</code>. Jump between mistakes with <code>]s</code> and <code>[s</code> and apply the first correction with <code>fix_spellcheck</code>.</td><td><code>false</code></td></tr>
+<tr><td><code>modern-ui</code></td><td>Use the modern UI styling instead of the classic UI. Draws a rounded frame around the editor (colored by the <code>ui.modern-frame</code> theme scope, falling back to <code>ui.window</code>), slanted chips for the mode in the statusline and for buffers in the bufferline, a <code>/</code> statusline separator, and rounded borders around popups, menus, pickers and info boxes. Leaving this <code>false</code> keeps the current UI unchanged. Spaces for the frame are reserved, so enabling this shrinks the text area by one cell on each side. Can be toggled at runtime with <code>:toggle modern-ui</code>.</td><td><code>false</code></td></tr>
 <tr><td><code>kitty-keyboard-protocol</code></td><td>Whether to enable Kitty Keyboard Protocol. Can be <code>enabled</code>, <code>disabled</code> or <code>auto</code></td><td><code>"auto"</code></td></tr>
 </tbody>
 </table>
