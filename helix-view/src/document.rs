@@ -2382,7 +2382,9 @@ impl Document {
             return;
         };
         let loader = self.syn_loader.load();
-        let Some(query) = loader.fold_query(syntax.root_language()) else {
+        let Some(query): Option<&helix_core::syntax::TextObjectQuery> =
+            loader.fold_query(syntax.root_language())
+        else {
             return;
         };
         let slice = self.text.slice(..);
@@ -2390,9 +2392,10 @@ impl Document {
         let Some(nodes) = query.capture_nodes("fold", &root, slice) else {
             return;
         };
+        let nodes: Vec<helix_core::syntax::CapturedNode<'_>> = nodes.collect();
 
         let mut ranges = Vec::new();
-        for node in nodes {
+        for node in &nodes {
             let start = slice.byte_to_char(node.start_byte());
             let end = slice.byte_to_char(node.end_byte());
             if end <= start {
@@ -2404,7 +2407,7 @@ impl Document {
                 ranges.push(start..end);
             }
         }
-        ranges.sort();
+        ranges.sort_by_key(|range| range.start);
         ranges.dedup();
         self.fold_ranges = ranges;
     }
