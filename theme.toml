@@ -52,6 +52,7 @@ tabstop = { modifiers = ["italic"], bg = "bossanova" }
 "ui.statusline.inactive" = { fg = "lavender", bg = "revolver" }
 "ui.popup" = { bg = "revolver" }
 "ui.window" = { fg = "bossanova" }
+"ui.modern-frame" = { fg = "#22d3ee" }
 "ui.help" = { bg = "#7958DC", fg = "#171452" }
 "ui.text" = { fg = "lavender" }
 "ui.text.focus" = { fg = "white" }

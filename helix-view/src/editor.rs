@@ -434,6 +434,10 @@ pub struct Config {
     /// Defaults to `false`. Spellchecking can be toggled for the current
     /// buffer at runtime, see `toggle_spellcheck`.
     pub spellcheck: bool,
+    /// Whether to use the modern UI styling: a rounded frame around the
+    /// editor, slanted statusline and bufferline chips, and rounded popup
+    /// borders. Defaults to `false`, which keeps the classic UI.
+    pub modern_ui: bool,
     /// Whether to enable Kitty Keyboard Protocol
     pub kitty_keyboard_protocol: KittyKeyboardProtocolConfig,
     pub buffer_picker: BufferPickerConfig,
@@ -1218,6 +1222,7 @@ impl Default for Config {
             editor_config: true,
             rainbow_brackets: false,
             spellcheck: false,
+            modern_ui: false,
             kitty_keyboard_protocol: Default::default(),
             buffer_picker: BufferPickerConfig::default(),
             workspace_trust: WorkspaceTrustConfig::default(),
@@ -1453,12 +1458,15 @@ impl Editor {
     }
 
     pub fn popup_border(&self) -> bool {
-        self.config().popup_border == PopupBorderConfig::All
+        // The modern UI draws rounded borders around popups and menus.
+        self.config().modern_ui
+            || self.config().popup_border == PopupBorderConfig::All
             || self.config().popup_border == PopupBorderConfig::Popup
     }
 
     pub fn menu_border(&self) -> bool {
-        self.config().popup_border == PopupBorderConfig::All
+        self.config().modern_ui
+            || self.config().popup_border == PopupBorderConfig::All
             || self.config().popup_border == PopupBorderConfig::Menu
     }
 

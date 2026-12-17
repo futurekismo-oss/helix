@@ -48,6 +48,7 @@
 "diff.minus" = "red"
 
 "diagnostic" = { modifiers = ["underlined"] }
+"ui.modern-frame" = { fg = "cyan" }
 "spellcheck" = { underline = { color = "yellow", style = "curl" } }
 "ui.gutter" = { bg = "black" }
 "info" = "blue"

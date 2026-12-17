@@ -577,8 +577,13 @@ impl Component for Completion {
         surface.clear_with(doc_area, background);
 
         if cx.editor.popup_border() {
-            use tui::widgets::{Block, Widget};
-            Widget::render(Block::bordered(), doc_area, surface);
+            use tui::widgets::{Block, BorderType, Widget};
+            let block = Block::bordered().border_type(if cx.editor.config().modern_ui {
+                BorderType::Rounded
+            } else {
+                BorderType::Plain
+            });
+            Widget::render(block, doc_area, surface);
         }
 
         markdown_doc.render(doc_area, surface, cx);

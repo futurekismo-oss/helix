@@ -4,7 +4,7 @@ use helix_lsp::lsp::DiagnosticSeverity;
 use helix_view::document::DEFAULT_LANGUAGE_NAME;
 use helix_view::{
     document::{Mode, SCRATCH_BUFFER_NAME},
-    graphics::Rect,
+    graphics::{Modifier, Rect},
     theme::Style,
     Document, Editor, View,
 };
@@ -174,12 +174,17 @@ where
         Mode::Normal => &modenames.normal,
     };
     let content = if visible {
-        format!(" {mode_str} ")
+        if config.modern_ui {
+            // Slanted chip ends, like the bufferline when the modern UI is on.
+            format!("╱{mode_str}╲")
+        } else {
+            format!(" {mode_str} ")
+        }
     } else {
         // If not focused, explicitly leave an empty space instead of returning None.
         " ".repeat(mode_str.width() + 2)
     };
-    let style = if visible && config.color_modes {
+    let mut style = if visible && (config.color_modes || config.modern_ui) {
         match context.editor.mode() {
             Mode::Insert => context.editor.theme.get("ui.statusline.insert"),
             Mode::Select => context.editor.theme.get("ui.statusline.select"),
@@ -188,6 +193,9 @@ where
     } else {
         Style::default()
     };
+    if visible && config.modern_ui {
+        style = style.add_modifier(Modifier::BOLD | Modifier::ITALIC);
+    }
     write(context, Span::styled(content, style));
 }
 
@@ -520,7 +528,13 @@ fn render_separator<'a, F>(context: &mut RenderContext<'a>, write: F)
 where
     F: Fn(&mut RenderContext<'a>, Span<'a>) + Copy,
 {
-    let sep = &context.editor.config().statusline.separator;
+    let config = context.editor.config();
+    let sep = if config.modern_ui {
+        // A slanted separator in place of the configured one.
+        "/"
+    } else {
+        config.statusline.separator.as_str()
+    };
     let style = context.editor.theme.get("ui.statusline.separator");
 
     write(context, Span::styled(sep.to_string(), style));

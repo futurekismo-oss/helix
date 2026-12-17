@@ -26,7 +26,7 @@ use helix_view::{
     annotations::diagnostics::DiagnosticFilter,
     document::{Mode, SCRATCH_BUFFER_NAME},
     editor::{CompleteAction, CursorShapeConfig},
-    graphics::{Color, CursorKind, Modifier, Rect, Style},
+    graphics::{Color, CursorKind, Margin, Modifier, Rect, Style},
     input::{KeyEvent, MouseButton, MouseEvent, MouseEventKind},
     keyboard::{KeyCode, KeyModifiers},
     Document, Editor, Theme, View, ViewId,
@@ -685,6 +685,42 @@ impl EditorView {
         Some(OverlayHighlights::Homogeneous { highlight, ranges })
     }
 
+    /// Draw the rounded frame used by the modern UI around the editor area.
+    pub fn render_modern_frame(frame: Rect, surface: &mut Surface, style: Style) {
+        if frame.width < 2 || frame.height < 2 {
+            return;
+        }
+        let left = frame.left();
+        let top = frame.top();
+        let right = frame.right().saturating_sub(1);
+        let bottom = frame.bottom().saturating_sub(1);
+
+        for (x, y, symbol) in [
+            (left, top, "╭"),
+            (right, top, "╮"),
+            (left, bottom, "╰"),
+            (right, bottom, "╯"),
+        ] {
+            if let Some(cell) = surface.get_mut(x, y) {
+                cell.set_symbol(symbol).set_style(style);
+            }
+        }
+        for x in left + 1..right {
+            for y in [top, bottom] {
+                if let Some(cell) = surface.get_mut(x, y) {
+                    cell.set_symbol("─").set_style(style);
+                }
+            }
+        }
+        for y in top + 1..bottom {
+            for x in [left, right] {
+                if let Some(cell) = surface.get_mut(x, y) {
+                    cell.set_symbol("│").set_style(style);
+                }
+            }
+        }
+    }
+
     /// Render bufferline at the top
     pub fn render_bufferline(editor: &Editor, viewport: Rect, surface: &mut Surface) {
         let scratch = PathBuf::from(SCRATCH_BUFFER_NAME); // default filename to use for scratch buffer
@@ -724,7 +760,11 @@ impl EditorView {
                 bufferline_inactive
             };
 
-            let text = format!(" {}{} ", fname, if doc.is_modified() { "[+]" } else { "" });
+            let text = if editor.config().modern_ui {
+                format!("╱{}{}╲ ", fname, if doc.is_modified() { "[+]" } else { "" })
+            } else {
+                format!(" {}{} ", fname, if doc.is_modified() { "[+]" } else { "" })
+            };
             let used_width = viewport.x.saturating_sub(x);
             let rem_width = surface.area.width.saturating_sub(used_width);
 
@@ -1659,6 +1699,21 @@ impl Component for EditorView {
             editor_area = editor_area.clip_top(1);
         }
 
+        // The modern UI reserves a one cell margin around the editor area
+        // for a rounded frame, so the frame never overwrites text.
+        let modern_ui = config.modern_ui && area.width > 4 && area.height > 4;
+        if modern_ui {
+            editor_area = editor_area.inner(Margin::all(1));
+        }
+        let modern_frame = modern_ui.then(|| {
+            Rect::new(
+                editor_area.x.saturating_sub(1),
+                editor_area.y.saturating_sub(1),
+                editor_area.width.saturating_add(2),
+                editor_area.height.saturating_add(2),
+            )
+        });
+
         // if the terminal size suddenly changed, we need to trigger a resize
         cx.editor.resize(editor_area);
 
@@ -1669,6 +1724,15 @@ impl Component for EditorView {
         for (view, is_focused) in cx.editor.tree.views() {
             let doc = cx.editor.document(view.doc).unwrap();
             self.render_view(cx.editor, doc, view, area, surface, is_focused);
+        }
+
+        if let Some(frame) = modern_frame {
+            let style = cx
+                .editor
+                .theme
+                .try_get_exact("ui.modern-frame")
+                .unwrap_or_else(|| cx.editor.theme.get("ui.window"));
+            Self::render_modern_frame(frame, surface, style);
         }
 
         if config.auto_info {

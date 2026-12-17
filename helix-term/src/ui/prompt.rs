@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::{borrow::Cow, ops::RangeFrom};
 use tui::buffer::Buffer as Surface;
 use tui::text::Span;
-use tui::widgets::{Block, Widget};
+use tui::widgets::{Block, BorderType, Widget};
 
 use helix_core::{
     unicode::segmentation::{GraphemeCursor, UnicodeSegmentation},
@@ -502,6 +502,11 @@ impl Prompt {
 
             let block = Block::bordered()
                 // .title(self.title.as_str())
+                .border_type(if cx.editor.config().modern_ui {
+                    BorderType::Rounded
+                } else {
+                    BorderType::Plain
+                })
                 .border_style(background);
 
             let inner = block.inner(area).inner(Margin::horizontal(1));

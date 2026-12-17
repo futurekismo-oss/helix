@@ -3,7 +3,7 @@ use helix_view::graphics::{Margin, Rect};
 use helix_view::info::Info;
 use tui::buffer::Buffer as Surface;
 use tui::text::Text;
-use tui::widgets::{Block, Paragraph, Widget};
+use tui::widgets::{Block, BorderType, Paragraph, Widget};
 
 impl Component for Info {
     fn render(&mut self, viewport: Rect, surface: &mut Surface, cx: &mut Context) {
@@ -25,6 +25,11 @@ impl Component for Info {
 
         let block = Block::bordered()
             .title(self.title.as_ref())
+            .border_type(if cx.editor.config().modern_ui {
+                BorderType::Rounded
+            } else {
+                BorderType::Plain
+            })
             .border_style(popup_style);
 
         let margin = Margin::horizontal(1);
