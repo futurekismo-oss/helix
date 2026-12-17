@@ -96,9 +96,9 @@ impl<T: Item> Component for Select<T> {
         let text = cx.editor.theme.get("ui.text");
         let message_box = area.with_height(message_box_height);
         surface.clear_with(message_box, background.patch(text));
-        block.render(message_box, surface);
         // Add horizontal padding so the message isn't too close to the border.
         let message_area = block.inner(message_box).clip_left(1).clip_right(1);
+        block.render(message_box, surface);
         self.message.render(message_area, surface, cx);
 
         // Options menu
