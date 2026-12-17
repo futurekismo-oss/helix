@@ -7,10 +7,11 @@ use tui::{
 
 use std::sync::Arc;
 
-use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{Alignment, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 use helix_core::{
     syntax::{self, HighlightEvent, OverlayHighlights},
+    unicode::width::UnicodeWidthStr,
     RopeSlice, Syntax,
 };
 use helix_view::{
@@ -137,6 +138,63 @@ pub fn highlighted_code_block<'a>(
     Text::from(lines)
 }
 
+/// Accumulates table rows while parsing, so column widths can be computed
+/// once the whole table has been seen.
+struct TableState {
+    alignments: Vec<Alignment>,
+    header: Option<Vec<String>>,
+    rows: Vec<Vec<String>>,
+    current_row: Vec<String>,
+    current_cell: String,
+}
+
+/// Pad every cell of a table to its column width, honoring alignments.
+/// Returns the padded rows, header first when present, and the widths.
+fn layout_table(
+    header: Option<&[String]>,
+    rows: &[Vec<String>],
+    alignments: &[Alignment],
+) -> (Vec<Vec<String>>, Vec<usize>) {
+    let column_count = alignments
+        .len()
+        .max(header.map_or(0, |header| header.len()))
+        .max(rows.iter().map(Vec::len).max().unwrap_or(0));
+
+    let mut widths = vec![0usize; column_count];
+    let mut all_rows: Vec<&Vec<String>> = Vec::with_capacity(rows.len() + 1);
+    if let Some(header) = header {
+        all_rows.push(header);
+    }
+    all_rows.extend(rows.iter());
+    for row in &all_rows {
+        for (index, cell) in row.iter().enumerate() {
+            widths[index] = widths[index].max(cell.width());
+        }
+    }
+
+    let padded = all_rows
+        .iter()
+        .map(|row| {
+            (0..column_count)
+                .map(|index| {
+                    let cell = row.get(index).map(String::as_str).unwrap_or("");
+                    let padding = widths[index].saturating_sub(cell.width());
+                    match alignments.get(index).copied().unwrap_or(Alignment::None) {
+                        Alignment::Right => format!("{}{cell}", " ".repeat(padding)),
+                        Alignment::Center => {
+                            let left = padding / 2;
+                            format!("{}{}{}", " ".repeat(left), cell, " ".repeat(padding - left))
+                        }
+                        _ => format!("{cell}{}", " ".repeat(padding)),
+                    }
+                })
+                .collect()
+        })
+        .collect();
+
+    (padded, widths)
+}
+
 pub struct Markdown {
     contents: String,
 
@@ -178,7 +236,12 @@ impl Markdown {
         }
 
         let mut options = Options::empty();
-        options.insert(Options::ENABLE_STRIKETHROUGH);
+        options.insert(
+            Options::ENABLE_STRIKETHROUGH
+                | Options::ENABLE_TABLES
+                | Options::ENABLE_MATH
+                | Options::ENABLE_TASKLISTS,
+        );
         let parser = Parser::new_ext(&self.contents, options);
 
         // TODO: if possible, render links as terminal hyperlinks: https://gist.github.com/egmontkob/eb114294efbcd5adb1944c9f3cb5feda
@@ -186,6 +249,8 @@ impl Markdown {
         let mut spans = Vec::new();
         let mut lines = Vec::new();
         let mut list_stack = Vec::new();
+        let mut table: Option<TableState> = None;
+        let mut image_depth = 0usize;
 
         let get_indent = |level: usize| {
             if level < 1 {
@@ -201,6 +266,8 @@ impl Markdown {
         let numbered_list_style = get_theme(Self::NUMBERED_LIST_STYLE);
         let unnumbered_list_style = get_theme(Self::UNNUMBERED_LIST_STYLE);
         let rule_style = get_theme(Self::RULE_STYLE);
+        let link_style = get_theme("markup.link.text").add_modifier(Modifier::UNDERLINED);
+        let math_style = text_style.add_modifier(Modifier::ITALIC);
         let heading_styles: Vec<Style> = Self::HEADING_STYLES
             .iter()
             .map(|key| get_theme(key))
@@ -265,6 +332,48 @@ impl Markdown {
                     let prefix = get_indent(list_stack.len()) + bullet.as_str();
                     spans.push(Span::styled(prefix, bullet_style));
                 }
+                Event::Start(Tag::Table(alignments)) => {
+                    table = Some(TableState {
+                        alignments: alignments.clone(),
+                        header: None,
+                        rows: Vec::new(),
+                        current_row: Vec::new(),
+                        current_cell: String::new(),
+                    });
+                    tags.push(Tag::Table(alignments));
+                }
+                Event::Start(Tag::TableHead) => {
+                    tags.push(Tag::TableHead);
+                }
+                Event::Start(Tag::TableRow) => {
+                    if let Some(state) = table.as_mut() {
+                        state.current_row.clear();
+                    }
+                    tags.push(Tag::TableRow);
+                }
+                Event::Start(Tag::TableCell) => {
+                    if let Some(state) = table.as_mut() {
+                        state.current_cell.clear();
+                    }
+                    tags.push(Tag::TableCell);
+                }
+                Event::Start(Tag::Image {
+                    link_type,
+                    dest_url,
+                    title,
+                    id,
+                }) => {
+                    if image_depth == 0 {
+                        spans.push(Span::styled(format!("[image: {dest_url}]"), code_style));
+                    }
+                    image_depth += 1;
+                    tags.push(Tag::Image {
+                        link_type,
+                        dest_url,
+                        title,
+                        id,
+                    });
+                }
                 Event::Start(tag) => {
                     tags.push(tag);
                     if spans.is_empty() && !list_stack.is_empty() {
@@ -272,6 +381,60 @@ impl Markdown {
                         // the rest of the list.
                         spans.push(Span::from(get_indent(list_stack.len())));
                     }
+                }
+                Event::End(TagEnd::TableCell) => {
+                    if let Some(state) = table.as_mut() {
+                        let cell = std::mem::take(&mut state.current_cell);
+                        state.current_row.push(cell);
+                    }
+                    tags.pop();
+                }
+                Event::End(TagEnd::TableHead) => {
+                    if let Some(state) = table.as_mut() {
+                        state.header = Some(std::mem::take(&mut state.current_row));
+                    }
+                    tags.pop();
+                }
+                Event::End(TagEnd::TableRow) => {
+                    if let Some(state) = table.as_mut() {
+                        state.rows.push(std::mem::take(&mut state.current_row));
+                    }
+                    tags.pop();
+                }
+                Event::End(TagEnd::Table) => {
+                    if let Some(state) = table.take() {
+                        let (padded, widths) =
+                            layout_table(state.header.as_deref(), &state.rows, &state.alignments);
+                        for (index, row) in padded.iter().enumerate() {
+                            let mut row_spans = Vec::new();
+                            for (column, cell) in row.iter().enumerate() {
+                                if column > 0 {
+                                    row_spans.push(Span::styled(" │ ", rule_style));
+                                }
+                                let style = if state.header.is_some() && index == 0 {
+                                    text_style.add_modifier(Modifier::BOLD)
+                                } else {
+                                    text_style
+                                };
+                                row_spans.push(Span::styled(cell.clone(), style));
+                            }
+                            lines.push(Spans::from(row_spans));
+                            if state.header.is_some() && index == 0 {
+                                let separator = widths
+                                    .iter()
+                                    .map(|width| "─".repeat(*width))
+                                    .collect::<Vec<_>>()
+                                    .join("─┼");
+                                lines.push(Spans::from(Span::styled(separator, rule_style)));
+                            }
+                        }
+                        lines.push(Spans::default());
+                    }
+                    tags.pop();
+                }
+                Event::End(TagEnd::Image) => {
+                    image_depth = image_depth.saturating_sub(1);
+                    tags.pop();
                 }
                 Event::End(tag) => {
                     tags.pop();
@@ -294,7 +457,12 @@ impl Markdown {
                     }
                 }
                 Event::Text(text) => {
-                    if let Some(Tag::CodeBlock(kind)) = tags.last() {
+                    if image_depth > 0 {
+                        // Alt text of an image. The destination was already
+                        // shown when the image started.
+                    } else if let Some(state) = table.as_mut() {
+                        state.current_cell.push_str(&text);
+                    } else if let Some(Tag::CodeBlock(kind)) = tags.last() {
                         let language = match kind {
                             CodeBlockKind::Fenced(language) => language,
                             CodeBlockKind::Indented => "",
@@ -322,13 +490,40 @@ impl Markdown {
                             Some(Tag::Strikethrough) => {
                                 text_style.add_modifier(Modifier::CROSSED_OUT)
                             }
+                            Some(Tag::Link { .. }) => link_style,
                             _ => text_style,
                         };
                         spans.push(Span::styled(text, style));
                     }
                 }
                 Event::Code(text) | Event::Html(text) => {
-                    spans.push(Span::styled(text, code_style));
+                    if image_depth > 0 {
+                        // Alt text of an image, already skipped above.
+                    } else if let Some(state) = table.as_mut() {
+                        state.current_cell.push_str(&text);
+                    } else {
+                        spans.push(Span::styled(text, code_style));
+                    }
+                }
+                Event::InlineMath(text) => {
+                    if let Some(state) = table.as_mut() {
+                        state.current_cell.push_str(&text);
+                    } else if image_depth == 0 {
+                        spans.push(Span::styled(format!("${text}$"), math_style));
+                    }
+                }
+                Event::DisplayMath(text) => {
+                    if let Some(state) = table.as_mut() {
+                        state.current_cell.push_str(&text);
+                    } else if image_depth == 0 {
+                        spans.push(Span::styled(format!("$${text}$$"), math_style));
+                        push_line(&mut spans, &mut lines);
+                        lines.push(Spans::default());
+                    }
+                }
+                Event::TaskListMarker(checked) => {
+                    let marker = if checked { "☑ " } else { "☐ " };
+                    spans.push(Span::styled(marker, unnumbered_list_style));
                 }
                 Event::SoftBreak | Event::HardBreak => {
                     push_line(&mut spans, &mut lines);
@@ -388,5 +583,37 @@ impl Component for Markdown {
         let (width, height) = crate::ui::text::required_size(&contents, max_text_width);
 
         Some((width + padding, height + padding))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn aligns_table_columns() {
+        let header = vec!["Name".to_owned(), "Age".to_owned()];
+        let rows = vec![vec!["Bo".to_owned(), "7".to_owned()]];
+
+        let (padded, widths) =
+            layout_table(Some(&header), &rows, &[Alignment::Left, Alignment::Right]);
+
+        assert_eq!(widths, [4, 3]);
+        assert_eq!(padded[0], ["Name", "Age"]);
+        assert_eq!(padded[1], ["Bo  ", "  7"]);
+    }
+
+    #[test]
+    fn center_aligns_and_pads_missing_cells() {
+        let rows = vec![
+            vec!["a".to_owned()],
+            vec!["abcde".to_owned(), "x".to_owned()],
+        ];
+
+        let (padded, widths) = layout_table(None, &rows, &[Alignment::Center]);
+
+        assert_eq!(widths, [5, 1]);
+        assert_eq!(padded[0], ["  a  ", " "]);
+        assert_eq!(padded[1], ["abcde", "x"]);
     }
 }
