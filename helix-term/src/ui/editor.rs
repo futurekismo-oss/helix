@@ -745,6 +745,17 @@ impl EditorView {
         let mut x = viewport.x;
         let current_doc = view!(editor).doc;
 
+        if editor.config().modern_ui {
+            Self::render_modern_topbar(
+                editor,
+                viewport,
+                surface,
+                bufferline_active,
+                bufferline_inactive,
+            );
+            return;
+        }
+
         for doc in editor.documents() {
             let fname = doc
                 .path()
@@ -760,11 +771,7 @@ impl EditorView {
                 bufferline_inactive
             };
 
-            let text = if editor.config().modern_ui {
-                format!("╱{}{}╲ ", fname, if doc.is_modified() { "[+]" } else { "" })
-            } else {
-                format!(" {}{} ", fname, if doc.is_modified() { "[+]" } else { "" })
-            };
+            let text = format!(" {}{} ", fname, if doc.is_modified() { "[+]" } else { "" });
             let used_width = viewport.x.saturating_sub(x);
             let rem_width = surface.area.width.saturating_sub(used_width);
 
@@ -775,6 +782,128 @@ impl EditorView {
             if x >= surface.area.right() {
                 break;
             }
+        }
+    }
+
+    /// Render the top bar used by the modern UI in the bufferline row.
+    ///
+    /// Mode, project and branch chips sit on the left, the active buffer is
+    /// centered, and the file type with the diagnostic count sits on the
+    /// right.
+    pub fn render_modern_topbar(
+        editor: &Editor,
+        viewport: Rect,
+        surface: &mut Surface,
+        active_style: Style,
+        inactive_style: Style,
+    ) {
+        let current_doc = view!(editor).doc;
+        let Some(doc) = editor.document(current_doc) else {
+            return;
+        };
+
+        let config = editor.config();
+        let mode_name = match editor.mode() {
+            Mode::Insert => &config.statusline.mode.insert,
+            Mode::Select => &config.statusline.mode.select,
+            Mode::Normal => &config.statusline.mode.normal,
+        };
+        let mode_chip = format!("╱{mode_name}╲ ");
+        let mode_style = match editor.mode() {
+            Mode::Insert => editor.theme.get("ui.statusline.insert"),
+            Mode::Select => editor.theme.get("ui.statusline.select"),
+            Mode::Normal => editor.theme.get("ui.statusline.normal"),
+        }
+        .add_modifier(Modifier::BOLD | Modifier::ITALIC);
+
+        let root = doc.workspace_root();
+        let project = root
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| root.display().to_string());
+        let project_chip = format!("╱{project}╲ ");
+        let branch_chip = doc
+            .version_control_head()
+            .filter(|head| !head.is_empty())
+            .map(|head| format!("╱{head}╲ "));
+
+        let scratch = PathBuf::from(SCRATCH_BUFFER_NAME);
+        let fname = doc
+            .path()
+            .unwrap_or(&scratch)
+            .file_name()
+            .unwrap_or_default()
+            .to_str()
+            .unwrap_or_default();
+        let index = editor
+            .documents()
+            .position(|doc| doc.id() == current_doc)
+            .map(|index| index + 1)
+            .unwrap_or(1);
+        let center_chip = format!(
+            "╱[{index}] {}{}╲",
+            fname,
+            if doc.is_modified() { "[+]" } else { "" }
+        );
+
+        let language = doc
+            .language_name()
+            .unwrap_or(helix_view::document::DEFAULT_LANGUAGE_NAME);
+        let diagnostics = doc.diagnostics().len();
+        let right_chip = if diagnostics > 0 {
+            format!("╱{language} ●{diagnostics}╲")
+        } else {
+            format!("╱{language}╲")
+        };
+
+        // Left chips: mode, project and branch.
+        let mut left_parts: Vec<(&str, Style)> = vec![
+            (mode_chip.as_str(), mode_style),
+            (project_chip.as_str(), inactive_style),
+        ];
+        if let Some(branch_chip) = branch_chip.as_ref() {
+            left_parts.push((branch_chip.as_str(), inactive_style));
+        }
+        let mut x = viewport.x;
+        for (text, style) in left_parts {
+            let remaining = viewport.right().saturating_sub(x) as usize;
+            if remaining == 0 {
+                break;
+            }
+            x = surface.set_stringn(x, viewport.y, text, remaining, style).0;
+            if x >= viewport.right() {
+                break;
+            }
+        }
+
+        // Right chip: file type and diagnostic count.
+        let right_width = right_chip.width().min(u16::MAX as usize) as u16;
+        let right_start = viewport.right().saturating_sub(right_width);
+        if right_width > 0 && (right_width as usize) <= viewport.width as usize {
+            surface.set_stringn(
+                right_start,
+                viewport.y,
+                &right_chip,
+                right_width as usize,
+                inactive_style,
+            );
+        }
+
+        // Center chip: the active buffer.
+        let center_width = center_chip.width().min(u16::MAX as usize) as u16;
+        let mut center_x = viewport.x + (viewport.width / 2).saturating_sub(center_width / 2);
+        if center_x < x.saturating_add(1) {
+            center_x = x.saturating_add(1);
+        }
+        let center_limit = right_start.saturating_sub(center_x) as usize;
+        if center_limit > 0 {
+            surface.set_stringn(
+                center_x,
+                viewport.y,
+                &center_chip,
+                center_limit,
+                active_style,
+            );
         }
     }
 
@@ -1687,11 +1816,13 @@ impl Component for EditorView {
 
         // check if bufferline should be rendered
         use helix_view::editor::BufferLine;
-        let use_bufferline = match config.bufferline {
-            BufferLine::Always => true,
-            BufferLine::Multiple if cx.editor.documents.len() > 1 => true,
-            _ => false,
-        };
+        // The modern UI always draws its top bar in this row.
+        let use_bufferline = config.modern_ui
+            || match config.bufferline {
+                BufferLine::Always => true,
+                BufferLine::Multiple if cx.editor.documents.len() > 1 => true,
+                _ => false,
+            };
 
         // -1 for commandline and -1 for bufferline
         let mut editor_area = area.clip_bottom(1);

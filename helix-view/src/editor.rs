@@ -434,8 +434,8 @@ pub struct Config {
     /// Defaults to `false`. Spellchecking can be toggled for the current
     /// buffer at runtime, see `toggle_spellcheck`.
     pub spellcheck: bool,
-    /// Whether to use the modern UI styling: a rounded frame around the
-    /// editor, slanted statusline and bufferline chips, and rounded popup
+    /// Whether to use the modern UI styling: a top bar, a rounded frame
+    /// around the editor, slanted statusline chips, and rounded popup
     /// borders. Defaults to `false`, which keeps the classic UI.
     pub modern_ui: bool,
     /// Whether to enable Kitty Keyboard Protocol
