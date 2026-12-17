@@ -1566,28 +1566,33 @@ impl Editor {
         &self.notifications
     }
 
+    /// Set the status message shown to the user, recording it in the
+    /// notification history.
+    pub fn set_message<T: Into<Cow<'static, str>>>(&mut self, message: T, severity: Severity) {
+        let message = message.into();
+        self.record_notification(&message, severity);
+        self.status_msg = Some((message, severity));
+    }
+
     #[inline]
     pub fn set_status<T: Into<Cow<'static, str>>>(&mut self, status: T) {
         let status = status.into();
         log::debug!("editor status: {}", status);
-        self.record_notification(&status, Severity::Info);
-        self.status_msg = Some((status, Severity::Info));
+        self.set_message(status, Severity::Info);
     }
 
     #[inline]
     pub fn set_error<T: Into<Cow<'static, str>>>(&mut self, error: T) {
         let error = error.into();
         log::debug!("editor error: {}", error);
-        self.record_notification(&error, Severity::Error);
-        self.status_msg = Some((error, Severity::Error));
+        self.set_message(error, Severity::Error);
     }
 
     #[inline]
     pub fn set_warning<T: Into<Cow<'static, str>>>(&mut self, warning: T) {
         let warning = warning.into();
         log::warn!("editor warning: {}", warning);
-        self.record_notification(&warning, Severity::Warning);
-        self.status_msg = Some((warning, Severity::Warning));
+        self.set_message(warning, Severity::Warning);
     }
 
     #[inline]
