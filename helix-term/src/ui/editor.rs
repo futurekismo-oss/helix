@@ -788,7 +788,8 @@ impl EditorView {
     /// Render the top bar used by the modern UI in the bufferline row.
     ///
     /// Mode, project and branch chips sit on the left, the active buffer is
-    /// centered, and the file type with the diagnostic count sits on the
+    /// centered with the other open buffers as smaller tabs next to it, and
+    /// the file type with the diagnostic count and the clock sit on the
     /// right.
     pub fn render_modern_topbar(
         editor: &Editor,
@@ -828,13 +829,15 @@ impl EditorView {
             .map(|head| format!("╱{head}╲ "));
 
         let scratch = PathBuf::from(SCRATCH_BUFFER_NAME);
-        let fname = doc
-            .path()
-            .unwrap_or(&scratch)
-            .file_name()
-            .unwrap_or_default()
-            .to_str()
-            .unwrap_or_default();
+        let base_name = |doc: &Document| {
+            doc.path()
+                .unwrap_or(&scratch)
+                .file_name()
+                .unwrap_or_default()
+                .to_str()
+                .unwrap_or_default()
+        };
+        let fname = base_name(doc);
         let index = editor
             .documents()
             .position(|doc| doc.id() == current_doc)
@@ -845,6 +848,31 @@ impl EditorView {
             fname,
             if doc.is_modified() { "[+]" } else { "" }
         );
+
+        // Tabs for the other open buffers, shown next to the centered chip
+        // in buffer order. A tab carries a diagnostic count when the buffer
+        // has diagnostics, otherwise a modified marker.
+        let mut before_tabs: Vec<String> = Vec::new();
+        let mut after_tabs: Vec<String> = Vec::new();
+        for (position, other) in editor.documents().enumerate() {
+            if other.id() == current_doc {
+                continue;
+            }
+            let diagnostics = other.diagnostics().len();
+            let marker = if diagnostics > 0 {
+                format!("●{diagnostics}")
+            } else if other.is_modified() {
+                "[+]".to_owned()
+            } else {
+                String::new()
+            };
+            let chip = format!(" {}{marker} ", base_name(other));
+            if position + 1 < index {
+                before_tabs.push(chip);
+            } else {
+                after_tabs.push(chip);
+            }
+        }
 
         let language = doc
             .language_name()
@@ -876,10 +904,13 @@ impl EditorView {
             }
         }
 
-        // Right chip: file type and diagnostic count.
+        // Right chips: file type with diagnostic count, then the clock.
+        let clock_chip = format!("╱{}╲", chrono::Local::now().format("%Y-%m-%d %H:%M"));
         let right_width = right_chip.width().min(u16::MAX as usize) as u16;
-        let right_start = viewport.right().saturating_sub(right_width);
-        if right_width > 0 && (right_width as usize) <= viewport.width as usize {
+        let clock_width = clock_chip.width().min(u16::MAX as usize) as u16;
+        let right_cluster_width = right_width.saturating_add(1).saturating_add(clock_width);
+        let right_start = viewport.right().saturating_sub(right_cluster_width);
+        if (right_cluster_width as usize) <= viewport.width as usize {
             surface.set_stringn(
                 right_start,
                 viewport.y,
@@ -887,14 +918,48 @@ impl EditorView {
                 right_width as usize,
                 inactive_style,
             );
+            surface.set_stringn(
+                right_start.saturating_add(right_width).saturating_add(1),
+                viewport.y,
+                &clock_chip,
+                clock_width as usize,
+                inactive_style,
+            );
         }
 
-        // Center chip: the active buffer.
+        // Center chip: the active buffer, with the other buffers as tabs
+        // next to it.
         let center_width = center_chip.width().min(u16::MAX as usize) as u16;
         let mut center_x = viewport.x + (viewport.width / 2).saturating_sub(center_width / 2);
         if center_x < x.saturating_add(1) {
             center_x = x.saturating_add(1);
         }
+
+        // Tabs before the active buffer, right aligned against it. Tabs
+        // that do not fully fit between the left chips and the center chip
+        // are skipped.
+        let mut tab_end = center_x;
+        for chip in before_tabs.iter().rev() {
+            let width = chip.width().min(u16::MAX as usize) as u16;
+            if width == 0 || tab_end < x.saturating_add(1).saturating_add(width) {
+                break;
+            }
+            let start = tab_end - width;
+            surface.set_stringn(start, viewport.y, chip, width as usize, inactive_style);
+            tab_end = start;
+        }
+
+        // Tabs after the active buffer.
+        let mut tab_start = center_x.saturating_add(center_width).saturating_add(1);
+        for chip in &after_tabs {
+            let width = chip.width().min(u16::MAX as usize) as u16;
+            if width == 0 || tab_start.saturating_add(width) > right_start {
+                break;
+            }
+            surface.set_stringn(tab_start, viewport.y, chip, width as usize, inactive_style);
+            tab_start = tab_start.saturating_add(width);
+        }
+
         let center_limit = right_start.saturating_sub(center_x) as usize;
         if center_limit > 0 {
             surface.set_stringn(
