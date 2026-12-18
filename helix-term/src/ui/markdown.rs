@@ -590,31 +590,6 @@ impl Component for Markdown {
     }
 }
 
-/// Render Markdown to plain text, reusing the styled parser above.
-///
-/// Used for the Markdown preview split, where the rendered output lives in
-/// a regular scratch buffer and styling is represented by layout alone:
-/// aligned tables, list bullets, math delimiters, and image placeholders.
-pub fn rendered_text(contents: &str, config_loader: Arc<ArcSwap<syntax::Loader>>) -> String {
-    let markdown = Markdown::new(contents.to_owned(), config_loader);
-    let text = markdown.parse(None);
-    let mut rendered = text
-        .lines
-        .iter()
-        .map(|line| {
-            line.0
-                .iter()
-                .map(|span| span.content.as_ref())
-                .collect::<String>()
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    if !rendered.is_empty() && !rendered.ends_with('\n') {
-        rendered.push('\n');
-    }
-    rendered
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -3,7 +3,7 @@ mod document;
 pub(crate) mod editor;
 mod info;
 pub mod lsp;
-pub(crate) mod markdown;
+mod markdown;
 pub mod menu;
 pub mod overlay;
 pub mod picker;
