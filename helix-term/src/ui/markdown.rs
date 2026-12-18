@@ -5,6 +5,7 @@ use tui::{
     text::{Span, Spans, Text},
 };
 
+use std::cell::RefCell;
 use std::sync::Arc;
 
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
@@ -199,6 +200,29 @@ pub struct Markdown {
     contents: String,
 
     config_loader: Arc<ArcSwap<syntax::Loader>>,
+
+    /// Cached parse result keyed by theme identity (None for unstyled).
+    /// Parsing re-runs pulldown-cmark and code highlighting, so reuse the
+    /// result across the many render passes of a persistent popup.
+    cache: RefCell<Option<(Option<usize>, Text<'static>)>>,
+}
+
+/// Convert parsed text into an owned copy that can be cached in a
+/// `Markdown` without borrowing from its contents.
+fn owned_text(text: &Text<'_>) -> Text<'static> {
+    Text::from(
+        text.lines
+            .iter()
+            .map(|line| {
+                Spans::from(
+                    line.0
+                        .iter()
+                        .map(|span| Span::styled(span.content.as_ref().to_owned(), span.style))
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .collect::<Vec<_>>(),
+    )
 }
 
 // TODO: pre-render and self reference via Pin
@@ -224,10 +248,27 @@ impl Markdown {
         Self {
             contents,
             config_loader,
+            cache: RefCell::new(None),
         }
     }
 
     pub fn parse(&self, theme: Option<&Theme>) -> tui::text::Text<'_> {
+        let key = theme.map(|theme| theme as *const Theme as usize);
+        {
+            let cache = self.cache.borrow();
+            if let Some((cached_key, cached_text)) = &*cache {
+                if *cached_key == key {
+                    return cached_text.clone();
+                }
+            }
+        }
+        let text = self.parse_uncached(theme);
+        let owned = owned_text(&text);
+        *self.cache.borrow_mut() = Some((key, owned.clone()));
+        text
+    }
+
+    fn parse_uncached(&self, theme: Option<&Theme>) -> tui::text::Text<'_> {
         fn push_line<'a>(spans: &mut Vec<Span<'a>>, lines: &mut Vec<Spans<'a>>) {
             let spans = std::mem::take(spans);
             if !spans.is_empty() {
