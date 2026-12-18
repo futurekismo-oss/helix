@@ -341,7 +341,8 @@ pub struct Config {
     /// Line number mode.
     pub line_number: LineNumber,
     /// Highlight the lines cursors are currently on. Defaults to false.
-    pub cursorline: bool,
+    #[serde(default, deserialize_with = "deserialize_cursorline")]
+    pub cursorline: CursorlineKind,
     /// Highlight the columns cursors are currently on. Defaults to false.
     pub cursorcolumn: bool,
     #[serde(deserialize_with = "deserialize_gutter_seq_or_struct")]
@@ -694,6 +695,68 @@ impl Default for LspConfig {
             display_color_swatches: true,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum CursorlineKind {
+    #[default]
+    Off,
+    Line,
+    Number,
+    Both,
+}
+
+impl CursorlineKind {
+    pub fn highlight_line(self) -> bool {
+        matches!(self, Self::Line | Self::Both)
+    }
+
+    pub fn highlight_number(self) -> bool {
+        matches!(self, Self::Number | Self::Both)
+    }
+
+    pub fn is_enabled(self) -> bool {
+        !matches!(self, Self::Off)
+    }
+}
+
+fn deserialize_cursorline<'de, D>(deserializer: D) -> Result<CursorlineKind, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    struct Visitor;
+
+    impl<'de> serde::de::Visitor<'de> for Visitor {
+        type Value = CursorlineKind;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+            formatter.write_str("a boolean or one of \"line\", \"number\", \"both\"")
+        }
+
+        fn visit_bool<E>(self, value: bool) -> Result<Self::Value, E>
+        where
+            E: serde::de::Error,
+        {
+            Ok(if value { CursorlineKind::Line } else { CursorlineKind::Off })
+        }
+
+        fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
+        where
+            E: serde::de::Error,
+        {
+            match value {
+                "line" => Ok(CursorlineKind::Line),
+                "number" => Ok(CursorlineKind::Number),
+                "both" => Ok(CursorlineKind::Both),
+                "off" | "false" => Ok(CursorlineKind::Off),
+                "true" => Ok(CursorlineKind::Line),
+                _ => Err(E::unknown_variant(value, &["line", "number", "both", "off"])),
+            }
+        }
+    }
+
+    deserializer.deserialize_any(Visitor)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1234,7 +1297,7 @@ impl Default for Config {
                 vec!["sh".to_owned(), "-c".to_owned()]
             },
             line_number: LineNumber::Absolute,
-            cursorline: false,
+            cursorline: CursorlineKind::Off,
             cursorcolumn: false,
             gutters: GutterConfig::default(),
             middle_click_paste: true,
