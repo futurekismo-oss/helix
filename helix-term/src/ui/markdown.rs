@@ -523,7 +523,11 @@ impl Markdown {
                 }
                 Event::TaskListMarker(checked) => {
                     let marker = if checked { "☑ " } else { "☐ " };
-                    spans.push(Span::styled(marker, unnumbered_list_style));
+                    if let Some(state) = table.as_mut() {
+                        state.current_cell.push_str(marker);
+                    } else {
+                        spans.push(Span::styled(marker, unnumbered_list_style));
+                    }
                 }
                 Event::SoftBreak | Event::HardBreak => {
                     push_line(&mut spans, &mut lines);
