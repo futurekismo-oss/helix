@@ -554,10 +554,20 @@ impl View {
                     continue;
                 }
                 concealed.push(concealed_start..concealed_end);
-                placeholders.push(InlineAnnotation::new(
-                    concealed_start - 1,
-                    format!(" ⋯ {} lines ", last_line - first_line),
-                ));
+                // Show the closing line after the hidden-line count so a
+                // folded region reads like `{ ⋯ 4 lines }`. The closing
+                // line itself stays concealed.
+                let hidden_lines = last_line - first_line - 1;
+                let closer: std::borrow::Cow<str> = text.line(last_line).into();
+                let closer = closer.trim();
+                let placeholder = if closer.is_empty() {
+                    format!(" ⋯ {hidden_lines} lines ")
+                } else if hidden_lines == 0 {
+                    format!(" ⋯ {closer} ")
+                } else {
+                    format!(" ⋯ {hidden_lines} lines {closer} ")
+                };
+                placeholders.push(InlineAnnotation::new(concealed_start - 1, placeholder));
                 outermost_end = range.end;
             }
             if !concealed.is_empty() {
