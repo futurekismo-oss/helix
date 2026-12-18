@@ -53,6 +53,7 @@ pub struct EditorView {
     bufferline_info: BufferLineInfo,
     /// Tracks if the terminal window is focused by reaction to terminal focus events
     terminal_focused: bool,
+    pub sidebar: super::sidebar::Sidebar,
 }
 
 #[derive(Debug, Clone)]
@@ -77,6 +78,7 @@ impl EditorView {
             spinners: ProgressSpinners::default(),
             bufferline_info: BufferLineInfo::default(),
             terminal_focused: true,
+            sidebar: super::sidebar::Sidebar::new(std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))),
         }
     }
 
@@ -2539,6 +2541,24 @@ impl Component for EditorView {
         // clear with background color
         surface.set_style(area, cx.editor.theme.get("ui.background"));
         let config = cx.editor.config();
+
+        let mut area = area;
+        if config.sidebar {
+            if !self.sidebar.is_open() {
+                self.sidebar.visible_panel = true;
+            }
+            let root = helix_loader::find_workspace().0;
+            if self.sidebar.root != root {
+                self.sidebar.set_root(root);
+            }
+            let width = self.sidebar.width.min(area.width.saturating_sub(20));
+            let sidebar_area = Rect::new(area.x, area.y, width, area.height);
+            let sidebar = &mut self.sidebar;
+            sidebar.render(sidebar_area, surface, cx.editor);
+            area = Rect::new(area.x + width, area.y, area.width.saturating_sub(width), area.height);
+        } else {
+            self.sidebar.visible_panel = false;
+        }
 
         let use_bufferline = is_bufferline_visible(cx.editor);
 

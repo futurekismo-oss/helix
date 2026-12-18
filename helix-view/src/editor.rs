@@ -483,6 +483,8 @@ pub struct Config {
     /// around the editor, slanted statusline chips, and rounded popup
     /// borders. Defaults to `false`, which keeps the classic UI.
     pub modern_ui: bool,
+    /// Show a minimal file sidebar. Defaults to `false`.
+    pub sidebar: bool,
     /// Whether to pin the enclosing syntax context lines at the top of
     /// each view while scrolling. Defaults to `false`.
     pub sticky_scroll: bool,
@@ -1355,6 +1357,7 @@ impl Default for Config {
             rainbow_brackets: false,
             spellcheck: false,
             modern_ui: false,
+            sidebar: false,
             sticky_scroll: false,
             kitty_keyboard_protocol: Default::default(),
             buffer_picker: BufferPickerConfig::default(),
