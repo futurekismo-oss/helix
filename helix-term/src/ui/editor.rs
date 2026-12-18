@@ -1048,6 +1048,119 @@ impl EditorView {
         Some(OverlayHighlights::Homogeneous { highlight, ranges })
     }
 
+    /// Draw a small incline-style label at the top-right of a view.
+    pub fn render_modern_view_label(
+        editor: &Editor,
+        doc: &Document,
+        view: &View,
+        is_focused: bool,
+        surface: &mut Surface,
+    ) {
+        let area = view.area;
+        if area.width < 10 || area.height < 2 {
+            return;
+        }
+
+        let icons = ICONS.load();
+        let mut parts: Vec<(String, Style)> = Vec::new();
+        let inactive_fg = helix_view::graphics::Color::Rgb(88, 91, 112);
+        let base_bg = helix_view::graphics::Color::Rgb(19, 19, 23);
+
+        let dim = Style::default().fg(inactive_fg).bg(base_bg);
+
+        // Diagnostics
+        let mut errors = 0usize;
+        let mut warnings = 0usize;
+        let mut hints = 0usize;
+        let mut infos = 0usize;
+        for d in doc.diagnostics() {
+            match d.severity {
+                Some(helix_core::diagnostic::Severity::Error) => errors += 1,
+                Some(helix_core::diagnostic::Severity::Warning) => warnings += 1,
+                Some(helix_core::diagnostic::Severity::Hint) => hints += 1,
+                Some(helix_core::diagnostic::Severity::Info) => infos += 1,
+                None => {}
+            }
+        }
+        if errors > 0 {
+            let style = if is_focused { editor.theme.get("error").bg(base_bg) } else { dim };
+            parts.push((format!("{} ", errors), style));
+        }
+        if warnings > 0 {
+            let style = if is_focused { editor.theme.get("warning").bg(base_bg) } else { dim };
+            parts.push((format!("{} ", warnings), style));
+        }
+        if infos > 0 {
+            let style = if is_focused { editor.theme.get("info").bg(base_bg) } else { dim };
+            parts.push((format!("{} ", infos), style));
+        }
+        if hints > 0 {
+            let style = if is_focused { editor.theme.get("hint").bg(base_bg) } else { dim };
+            parts.push((format!("{} ", hints), style));
+        }
+        if !parts.is_empty() {
+            parts.push(("┊ ".to_string(), dim));
+        }
+
+        // File icon + name
+        let path = doc.path();
+        let name = path
+            .and_then(|p| p.file_name())
+            .and_then(|n| n.to_str())
+            .unwrap_or(SCRATCH_BUFFER_NAME);
+
+        if let (Some(path), Some(file_icon)) = (path, icons.fs().file()) {
+            let icon = file_icon.get_with_active_style_or_default(path, &editor.theme, dim);
+            parts.push((format!("{} ", icon.glyph()), icon.style()));
+        } else {
+            parts.push((" ".to_string(), dim));
+        }
+
+        let name_style = if !is_focused {
+            dim
+        } else if doc.is_modified() {
+            Style::default()
+                .fg(helix_view::graphics::Color::Rgb(249, 226, 175))
+                .bg(base_bg)
+                .add_modifier(Modifier::BOLD | Modifier::ITALIC)
+        } else {
+            Style::default()
+                .fg(helix_view::graphics::Color::Rgb(205, 214, 244))
+                .bg(base_bg)
+                .add_modifier(Modifier::BOLD)
+        };
+        parts.push((format!("{} ", name), name_style));
+
+        // Focus marker
+        if is_focused {
+            parts.push((
+                "┊ ● ".to_string(),
+                Style::default()
+                    .fg(helix_view::graphics::Color::Rgb(137, 180, 250))
+                    .bg(base_bg),
+            ));
+        }
+
+        let width: usize = parts.iter().map(|(t, _)| t.width()).sum();
+        let mut x = area.right().saturating_sub(width as u16 + 1);
+        let y = area.y;
+        if x <= area.x + 1 {
+            return;
+        }
+
+        // small left padding
+        if let Some(cell) = surface.get_mut(x.saturating_sub(1), y) {
+            cell.set_symbol(" ").set_style(Style::default().bg(base_bg));
+        }
+
+        for (text, style) in parts {
+            x = surface.set_stringn(x, y, &text, text.width(), style).0;
+            if x >= area.right() {
+                break;
+            }
+        }
+    }
+
     /// Draw the rounded frame used by the modern UI around the editor area.
     pub fn render_modern_frame(frame: Rect, surface: &mut Surface, style: Style) {
         if frame.width < 2 || frame.height < 2 {
@@ -2438,6 +2551,9 @@ impl Component for EditorView {
         for (view, is_focused) in cx.editor.tree.views() {
             let doc = cx.editor.document(view.doc).unwrap();
             self.render_view(cx.editor, doc, view, area, surface, is_focused);
+            if modern_ui {
+                Self::render_modern_view_label(cx.editor, doc, view, is_focused, surface);
+            }
         }
 
         if let Some(frame) = modern_frame {
@@ -2588,13 +2704,11 @@ fn is_bufferline_visible(editor: &Editor) -> bool {
     use helix_view::editor::BufferLine;
     let config = editor.config();
 
-    // The modern UI always draws its top bar in this row.
-    config.modern_ui
-        || match config.bufferline {
-            BufferLine::Always => true,
-            BufferLine::Multiple => editor.documents.len() > 1,
-            BufferLine::Never => false,
-        }
+    match config.bufferline {
+        BufferLine::Always => true,
+        BufferLine::Multiple => editor.documents.len() > 1,
+        BufferLine::Never => false,
+    }
 }
 
 fn canonicalize_key(key: &mut KeyEvent) {

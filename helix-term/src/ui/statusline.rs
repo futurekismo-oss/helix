@@ -421,7 +421,7 @@ where
     F: Fn(&mut RenderContext<'a>, Span<'a>) + Copy,
 {
     use helix_core::diagnostic::Severity;
-    let doc = context.doc;
+    let _doc = context.doc;
     let (hints, info, warnings, errors) =
         context
             .doc
