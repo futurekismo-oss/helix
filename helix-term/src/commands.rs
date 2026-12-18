@@ -5900,14 +5900,103 @@ fn open_preview_split(cx: &mut Context, contents: String) {
 }
 
 fn markdown_preview(cx: &mut Context) {
-    let contents = {
-        let (_, doc) = current!(cx.editor);
-        doc.text().to_string()
+    let (contents, width) = {
+        let (view, doc) = current!(cx.editor);
+        (
+            doc.text().to_string(),
+            (view.area.width / 2).saturating_sub(2).max(20),
+        )
     };
-    let rendered = crate::ui::markdown::rendered_text(&contents, cx.editor.syn_loader.clone());
+    // Prefer the external glow renderer when it is installed. Its TUI
+    // mode cannot run inside Helix, which has no terminal pane, so glow
+    // is run non-interactively and its rendered output is shown in the
+    // preview split. Fall back to the built-in renderer otherwise.
+    let glow_rendered = glow_render_markdown(&contents, width);
+    let used_glow = glow_rendered.is_some();
+    let rendered = glow_rendered.unwrap_or_else(|| {
+        crate::ui::markdown::rendered_text(&contents, cx.editor.syn_loader.clone())
+    });
     open_preview_split(cx, rendered);
-    cx.editor
-        .set_status("Markdown preview. Close the split to return to the source.");
+    let renderer = if used_glow {
+        "glow"
+    } else {
+        "built-in renderer"
+    };
+    cx.editor.set_status(format!(
+        "Markdown preview ({renderer}). Close the split to return to the source."
+    ));
+}
+
+/// Render Markdown by running the external `glow` program with the
+/// contents on stdin. Returns None when glow is not installed or fails.
+/// ANSI escape sequences are stripped and trailing whitespace is trimmed
+/// per line, since the preview lives in a plain text buffer.
+fn glow_render_markdown(contents: &str, width: u16) -> Option<String> {
+    use std::io::Write as _;
+    use std::process::{Command, Stdio};
+
+    let mut child = Command::new("glow")
+        .args(["-", "-w", &width.to_string()])
+        .env("NO_COLOR", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    {
+        let mut stdin = child.stdin.take()?;
+        let _ = stdin.write_all(contents.as_bytes());
+    }
+    let output = child.wait_with_output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    let stripped = strip_ansi_sequences(&text);
+    let mut rendered = stripped
+        .lines()
+        .map(|line| line.trim_end())
+        .collect::<Vec<_>>()
+        .join("\n");
+    if !rendered.is_empty() && !rendered.ends_with('\n') {
+        rendered.push('\n');
+    }
+    Some(rendered)
+}
+
+/// Remove ANSI escape sequences (CSI and OSC) from rendered text.
+fn strip_ansi_sequences(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(ch) = chars.next() {
+        if ch != '\x1b' {
+            out.push(ch);
+            continue;
+        }
+        match chars.next() {
+            // CSI sequence: ESC [ params/intermediates until a final byte.
+            Some('[') => {
+                for next in chars.by_ref() {
+                    if ('\u{40}'..='\u{7e}').contains(&next) {
+                        break;
+                    }
+                }
+            }
+            // OSC sequence: ESC ] ... terminated by BEL or ESC \.
+            Some(']') => {
+                let mut prev = '\0';
+                for next in chars.by_ref() {
+                    if next == '\u{7}' || (prev == '\x1b' && next == '\\') {
+                        break;
+                    }
+                    prev = next;
+                }
+            }
+            // Any other two-character escape sequence.
+            Some(_) | None => {}
+        }
+    }
+    out
 }
 
 fn table_view(cx: &mut Context) {
