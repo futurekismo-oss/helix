@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "colibri";
             const default_dark_theme = "colibri";
-            window.path_to_searchindex_js = "searchindex-eccd2658.js";
+            window.path_to_searchindex_js = "searchindex-004606c4.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c2fa7ea4.js"></script>
@@ -2738,6 +2738,7 @@ Its settings will be merged with the configuration directory and the built-in co
 <li><a href="#editorguttersdiff-section"><code>[editor.gutters.diff]</code> Section</a></li>
 <li><a href="#editorguttersspacer-section"><code>[editor.gutters.spacer]</code> Section</a></li>
 <li><a href="#editorgutterscode-action-hint-section"><code>[editor.gutters.code-action-hint]</code> Section</a></li>
+<li><a href="#editorguttersfold-section"><code>[editor.gutters.fold]</code> Section</a></li>
 </ul>
 </li>
 <li><a href="#editorsoft-wrap-section"><code>[editor.soft-wrap]</code> Section</a></li>
@@ -2764,7 +2765,7 @@ Its settings will be merged with the configuration directory and the built-in co
 <tr><td><code>cursorline</code></td><td>Highlight all lines with a cursor</td><td><code>false</code></td></tr>
 <tr><td><code>cursorcolumn</code></td><td>Highlight all columns with a cursor</td><td><code>false</code></td></tr>
 <tr><td><code>continue-comments</code></td><td>if helix should automatically add a line comment token if you create a new line inside a comment.</td><td><code>true</code></td></tr>
-<tr><td><code>gutters</code></td><td>Gutters to display: Available are <code>diagnostics</code> and <code>diff</code> and <code>line-numbers</code> and <code>spacer</code> and <code>code-action-hint</code>, note that <code>diagnostics</code> also includes other features like breakpoints, 1-width padding will be inserted if gutters is non-empty</td><td><code>["diagnostics", "spacer", "line-numbers", "spacer", "diff"]</code></td></tr>
+<tr><td><code>gutters</code></td><td>Gutters to display: Available are <code>diagnostics</code> and <code>diff</code> and <code>line-numbers</code> and <code>spacer</code> and <code>code-action-hint</code> and <code>fold</code>, note that <code>diagnostics</code> also includes other features like breakpoints, 1-width padding will be inserted if gutters is non-empty</td><td><code>["diagnostics", "spacer", "fold", "line-numbers", "spacer", "diff"]</code></td></tr>
 <tr><td><code>auto-completion</code></td><td>Enable automatic pop up of auto-completion</td><td><code>true</code></td></tr>
 <tr><td><code>path-completion</code></td><td>Enable filepath completion. Show files and directories if an existing path at the cursor was recognized, either absolute or relative to the current opened document or current working directory (if the buffer is not yet saved). Defaults to true.</td><td><code>true</code></td></tr>
 <tr><td><code>auto-format</code></td><td>Enable automatic formatting on save<sup class="footnote-reference" id="fr-3-1"><a href="#footnote-3">1</a></sup></td><td><code>true</code></td></tr>
@@ -3120,7 +3121,7 @@ specific gutter components as subsections.</p>
 <tr><th>Key</th><th>Description</th><th>Default</th></tr>
 </thead>
 <tbody>
-<tr><td><code>layout</code></td><td>A vector of gutters to display</td><td><code>["diagnostics", "spacer", "line-numbers", "spacer", "diff"]</code></td></tr>
+<tr><td><code>layout</code></td><td>A vector of gutters to display</td><td><code>["diagnostics", "spacer", "fold", "line-numbers", "spacer", "diff"]</code></td></tr>
 </tbody>
 </table>
 </div>
@@ -3155,6 +3156,9 @@ These colors are controlled by the theme attributes <code>diff.plus</code>, <cod
 <p>Currently unused</p>
 <h4 id="editorgutterscode-action-hint-section"><a class="header" href="#editorgutterscode-action-hint-section"><code>[editor.gutters.code-action-hint]</code> Section</a></h4>
 <p>The <code>code-action-hint</code> gutter option displays an indicator for whether a code action is available at current selection.</p>
+<p>There are currently no options for this section.</p>
+<h4 id="editorguttersfold-section"><a class="header" href="#editorguttersfold-section"><code>[editor.gutters.fold]</code> Section</a></h4>
+<p>The <code>fold</code> gutter option displays a clickable indicator on each line that starts a fold, as defined by the language’s <code>folds.scm</code> query. Clicking the indicator toggles that fold. Expanded folds show <code>▾</code> and folded regions show <code>▸</code>. The gutter takes no width when the current language has no folds.</p>
 <p>There are currently no options for this section.</p>
 <h3 id="editorsoft-wrap-section"><a class="header" href="#editorsoft-wrap-section"><code>[editor.soft-wrap]</code> Section</a></h3>
 <p>Options for soft wrapping lines that exceed the view width:</p>
