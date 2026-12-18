@@ -596,7 +596,8 @@ impl Component for Markdown {
 /// a regular scratch buffer and styling is represented by layout alone:
 /// aligned tables, list bullets, math delimiters, and image placeholders.
 pub fn rendered_text(contents: &str, config_loader: Arc<ArcSwap<syntax::Loader>>) -> String {
-    let text = Markdown::new(contents.to_owned(), config_loader).parse(None);
+    let markdown = Markdown::new(contents.to_owned(), config_loader);
+    let text = markdown.parse(None);
     let mut rendered = text
         .lines
         .iter()
