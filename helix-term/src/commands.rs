@@ -6129,7 +6129,8 @@ fn ast_grep_source_files(editor: &Editor) -> Vec<(PathBuf, String)> {
 
     let root = helix_stdx::env::current_working_dir();
     if root.exists() {
-        let picker_config = editor.config().file_picker.clone();
+        let config = editor.config();
+        let picker_config = config.file_picker.clone();
         let absolute_root = root.canonicalize().unwrap_or_else(|_| root.clone());
         let dedup_symlinks = picker_config.deduplicate_links;
         let walker = WalkBuilder::new(&root)
@@ -6188,7 +6189,8 @@ fn ast_grep_search(editor: &Editor, pattern_str: &str) -> Result<Vec<AstGrepMatc
         };
         searched += 1;
         let root = lang.ast_grep(source.as_str());
-        for matched in root.root().find_all(pattern) {
+        let root_node = root.root();
+        for matched in root_node.find_all(pattern) {
             let range = matched.range();
             let line_start = matched.start_pos().line();
             let line_end = matched.end_pos().line();
@@ -6256,7 +6258,8 @@ fn ast_grep_replace(
         };
         searched += 1;
         let root = lang.ast_grep(source.as_str());
-        let edits = root.root().replace_all(pattern, replacement);
+        let root_node = root.root();
+        let edits = root_node.replace_all(pattern, replacement);
         if edits.is_empty() {
             continue;
         }
