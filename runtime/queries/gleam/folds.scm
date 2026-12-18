@@ -1,0 +1,50 @@
+; Fold ranges for gleam.
+;
+; Derived from node types captured as indent scopes and
+; function/class/block textobjects in this language's queries,
+; plus block-like grammar node types where those were sparse.
+; The editor only folds ranges spanning multiple lines.
+
+[
+  (anonymous_function)
+  (arguments)
+  (bit_array)
+  (bit_array_pattern)
+  (bit_array_segment)
+  (bit_array_segment_option)
+  (bit_array_segment_options)
+  (block)
+  (case)
+  (case_clause)
+  (case_clause_guard)
+  (case_clause_pattern)
+  (case_clause_patterns)
+  (case_clauses)
+  (case_subjects)
+  (data_constructor_arguments)
+  (external_function)
+  (external_function_body)
+  (function)
+  (function_parameter)
+  (function_parameter_types)
+  (function_parameters)
+  (list)
+  (list_pattern)
+  (list_pattern_tail)
+  (module_comment)
+  (record)
+  (record_pattern)
+  (record_pattern_argument)
+  (record_pattern_arguments)
+  (record_update)
+  (record_update_argument)
+  (record_update_arguments)
+  (statement_comment)
+  (target_group)
+  (tuple)
+  (tuple_access)
+  (tuple_pattern)
+  (type_arguments)
+  (type_definition)
+  (type_parameters)
+] @fold

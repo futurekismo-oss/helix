@@ -1,0 +1,52 @@
+; Fold ranges for rescript.
+;
+; Derived from node types captured as indent scopes and
+; function/class/block textobjects in this language's queries,
+; plus block-like grammar node types where those were sparse.
+; The editor only folds ranges spanning multiple lines.
+
+[
+  (arguments)
+  (array)
+  (array_pattern)
+  (block)
+  (constrain_module)
+  (decorator_arguments)
+  (else_clause)
+  (else_if_clause)
+  (exception_declaration)
+  (external_declaration)
+  (formal_parameters)
+  (function)
+  (function_type_parameters)
+  (functor_parameters)
+  (include_statement)
+  (let_declaration)
+  (list)
+  (list_pattern)
+  (module_binding)
+  (module_declaration)
+  (module_identifier_path)
+  (module_pack)
+  (module_type_annotation)
+  (module_type_constraint)
+  (module_type_of)
+  (module_unpack)
+  (object)
+  (open_statement)
+  (parenthesized_module_expression)
+  (polyvar_declaration)
+  (polyvar_parameters)
+  (record)
+  (record_field)
+  (record_pattern)
+  (record_type_field)
+  (switch_match)
+  (tuple)
+  (tuple_pattern)
+  (type_arguments)
+  (type_declaration)
+  (type_parameters)
+  (variant_declaration)
+  (variant_parameters)
+] @fold

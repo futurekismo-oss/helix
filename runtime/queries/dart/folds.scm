@@ -1,0 +1,50 @@
+; Fold ranges for dart.
+;
+; Derived from node types captured as indent scopes and
+; function/class/block textobjects in this language's queries,
+; plus block-like grammar node types where those were sparse.
+; The editor only folds ranges spanning multiple lines.
+
+[
+  (arguments)
+  (assertion_arguments)
+  (block)
+  (break_statement)
+  (catch_parameters)
+  (class_body)
+  (class_definition)
+  (configuration_uri_condition)
+  (continue_statement)
+  (declaration)
+  (enum_body)
+  (enum_declaration)
+  (expression_statement)
+  (extension_body)
+  (extension_declaration)
+  (extension_type_declaration)
+  (for_loop_parts)
+  (formal_parameter_list)
+  (function_body)
+  (function_expression)
+  (if_element)
+  (if_statement)
+  (index_selector)
+  (lambda_expression)
+  (list_literal)
+  (local_variable_declaration)
+  (mixin_declaration)
+  (named_parameter_types)
+  (optional_formal_parameters)
+  (optional_positional_parameter_types)
+  (parameter_type_list)
+  (parenthesized_expression)
+  (return_statement)
+  (set_or_map_literal)
+  (switch_block)
+  (switch_statement_case)
+  (switch_statement_default)
+  (template_substitution)
+  (type_alias)
+  (yield_each_statement)
+  (yield_statement)
+] @fold
