@@ -384,6 +384,73 @@ impl View {
         self.offset_coords_to_in_view(doc, scrolloff).is_none()
     }
 
+    /// Number of document lines spanned by `visual_height` visual rows
+    /// starting at `anchor`. Lines concealed by folded ranges in this view
+    /// take up no visual rows, so the span grows by the number of concealed
+    /// lines inside it. Capped at the lines remaining in the document.
+    pub fn doc_line_count_for_visual_height(
+        &self,
+        doc: &Document,
+        anchor: usize,
+        visual_height: usize,
+    ) -> usize {
+        let text = doc.text().slice(..);
+        let start_line = text.char_to_line(anchor.min(text.len_chars()));
+        let last_line = text.len_lines().saturating_sub(1);
+        let available = (last_line + 1).saturating_sub(start_line);
+        if visual_height == 0 || self.folded_ranges.is_empty() {
+            return visual_height.min(available);
+        }
+        let mut end_line = (start_line + visual_height - 1).min(last_line);
+        loop {
+            let hidden = self.concealed_lines_in_range(doc, start_line, end_line);
+            let needed = (start_line + visual_height - 1 + hidden).min(last_line);
+            if needed <= end_line {
+                break;
+            }
+            end_line = needed;
+        }
+        (end_line + 1).saturating_sub(start_line)
+    }
+
+    /// Lines in `[start_line, end_line]` concealed by folded ranges in this
+    /// view, mirroring the outermost-fold selection used when rendering.
+    fn concealed_lines_in_range(
+        &self,
+        doc: &Document,
+        start_line: usize,
+        end_line: usize,
+    ) -> usize {
+        let text = doc.text().slice(..);
+        let mut outermost_end = 0;
+        let mut hidden = 0;
+        for range in doc.fold_ranges() {
+            let first_line = text.char_to_line(range.start);
+            if first_line > end_line {
+                break;
+            }
+            if !self.folded_ranges.contains(&range.start) || range.start < outermost_end {
+                continue;
+            }
+            let last_line = text.char_to_line(
+                range
+                    .end
+                    .saturating_sub(1)
+                    .min(text.len_chars().saturating_sub(1)),
+            );
+            if last_line <= first_line {
+                continue;
+            }
+            outermost_end = range.end;
+            let lo = (first_line + 1).max(start_line);
+            let hi = last_line.min(end_line);
+            if hi >= lo {
+                hidden += hi - lo + 1;
+            }
+        }
+        hidden
+    }
+
     /// Estimates the last visible document line on screen.
     /// This estimate is an upper bound obtained by calculating the first
     /// visible line and adding the viewport height.
@@ -392,11 +459,11 @@ impl View {
     #[inline]
     pub fn estimate_last_doc_line(&self, doc: &Document) -> usize {
         let doc_text = doc.text().slice(..);
-        let line = doc_text.char_to_line(doc.view_offset(self.id).anchor.min(doc_text.len_chars()));
+        let anchor = doc.view_offset(self.id).anchor;
+        let line = doc_text.char_to_line(anchor.min(doc_text.len_chars()));
+        let count = self.doc_line_count_for_visual_height(doc, anchor, self.inner_height(doc));
         // Saturating subs to make it inclusive zero indexing.
-        (line + self.inner_height(doc))
-            .min(doc_text.len_lines())
-            .saturating_sub(1)
+        (line + count).min(doc_text.len_lines()).saturating_sub(1)
     }
 
     /// Calculates the last non-empty visual line on screen

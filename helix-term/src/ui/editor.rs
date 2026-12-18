@@ -116,14 +116,22 @@ impl EditorView {
             decorations.add_decoration(line_decoration);
         }
 
+        // Lines concealed by folds take no visual rows, so the document
+        // lines visible in the viewport can exceed its height. Span the
+        // highlight ranges over all of them or text below a fold loses
+        // its syntax highlighting.
+        let doc_height = view
+            .doc_line_count_for_visual_height(doc, view_offset.anchor, inner.height as usize)
+            .min(u16::MAX as usize) as u16;
+
         let syntax_highlighter =
-            Self::doc_syntax_highlighter(doc, view_offset.anchor, inner.height, &loader);
+            Self::doc_syntax_highlighter(doc, view_offset.anchor, doc_height, &loader);
         let mut overlays = Vec::new();
 
         overlays.push(Self::overlay_syntax_highlights(
             doc,
             view_offset.anchor,
-            inner.height,
+            doc_height,
             &text_annotations,
         ));
 
@@ -133,7 +141,7 @@ impl EditorView {
             .unwrap_or(config.rainbow_brackets)
         {
             if let Some(overlay) =
-                Self::doc_rainbow_highlights(doc, view_offset.anchor, inner.height, theme, &loader)
+                Self::doc_rainbow_highlights(doc, view_offset.anchor, doc_height, theme, &loader)
             {
                 overlays.push(overlay);
             }

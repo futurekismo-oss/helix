@@ -95,6 +95,12 @@ impl FormattedGrapheme<'_> {
 struct GraphemeWithSource<'a> {
     grapheme: Grapheme<'a>,
     source: GraphemeSource,
+    /// Document char index of this grapheme when concealed ranges were
+    /// skipped to reach it. `source` still counts the skipped chars so
+    /// formatter char accounting stays correct, but consumers that match
+    /// graphemes by char index (highlighters, decorations) must see the
+    /// visible position, not the start of the concealed range.
+    visible_char_pos: Option<usize>,
 }
 
 impl<'a> GraphemeWithSource<'a> {
@@ -107,12 +113,14 @@ impl<'a> GraphemeWithSource<'a> {
         GraphemeWithSource {
             grapheme: Grapheme::new(g, visual_x, tab_width),
             source,
+            visible_char_pos: None,
         }
     }
     fn placeholder() -> Self {
         GraphemeWithSource {
             grapheme: Grapheme::Other { g: " ".into() },
             source: GraphemeSource::Document { codepoints: 0 },
+            visible_char_pos: None,
         }
     }
 
@@ -259,12 +267,16 @@ impl<'t> DocumentFormatter<'t> {
     }
 
     fn advance_grapheme(&mut self, col: usize, char_pos: usize) -> Option<GraphemeWithSource<'t>> {
-        let (grapheme, source) =
+        let (grapheme, source, visible_char_pos) =
             if let Some((grapheme, highlight)) = self.next_inline_annotation_grapheme(char_pos) {
-                (grapheme.into(), GraphemeSource::VirtualText { highlight })
+                (
+                    grapheme.into(),
+                    GraphemeSource::VirtualText { highlight },
+                    None,
+                )
             } else if let Some(mut grapheme) = self.graphemes.next() {
                 let mut codepoints = grapheme.len_chars() as u32;
-                let mut visible_char_pos = char_pos;
+                let mut visible_char_pos = None;
 
                 if let Some(range) = self.annotations.concealed_range_at(char_pos) {
                     // Skip the graphemes inside the concealed range, used
@@ -295,21 +307,28 @@ impl<'t> DocumentFormatter<'t> {
                                     source: GraphemeSource::Document {
                                         codepoints: skipped as u32,
                                     },
+                                    visible_char_pos: Some(grapheme_start),
                                 });
                             }
                         }
                     }
-                    visible_char_pos = grapheme_start;
+                    visible_char_pos = Some(grapheme_start);
                     codepoints = (skipped + grapheme.len_chars()) as u32;
                 }
 
-                let overlay = self.annotations.overlay_at(visible_char_pos);
+                let overlay = self
+                    .annotations
+                    .overlay_at(visible_char_pos.unwrap_or(char_pos));
                 let grapheme = match overlay {
                     Some((overlay, _)) => overlay.grapheme.as_str().into(),
                     None => Cow::from(grapheme).into(),
                 };
 
-                (grapheme, GraphemeSource::Document { codepoints })
+                (
+                    grapheme,
+                    GraphemeSource::Document { codepoints },
+                    visible_char_pos,
+                )
             } else {
                 if self.exhausted {
                     return None;
@@ -320,10 +339,12 @@ impl<'t> DocumentFormatter<'t> {
                 return Some(GraphemeWithSource {
                     grapheme: Grapheme::Other { g: " ".into() },
                     source: GraphemeSource::Document { codepoints: 0 },
+                    visible_char_pos: None,
                 });
             };
 
-        let grapheme = GraphemeWithSource::new(grapheme, col, self.text_fmt.tab_width, source);
+        let mut grapheme = GraphemeWithSource::new(grapheme, col, self.text_fmt.tab_width, source);
+        grapheme.visible_char_pos = visible_char_pos;
 
         Some(grapheme)
     }
@@ -495,7 +516,7 @@ impl<'t> Iterator for DocumentFormatter<'t> {
             source: grapheme.source,
             visual_pos: self.visual_pos,
             line_idx: self.line_pos,
-            char_idx: self.char_pos,
+            char_idx: grapheme.visible_char_pos.unwrap_or(self.char_pos),
         };
 
         self.char_pos += grapheme.doc_chars();
