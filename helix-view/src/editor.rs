@@ -114,6 +114,7 @@ impl Default for GutterConfig {
             layout: vec![
                 GutterType::Diagnostics,
                 GutterType::Spacer,
+                GutterType::Fold,
                 GutterType::LineNumbers,
                 GutterType::Spacer,
                 GutterType::Diff,
@@ -908,6 +909,8 @@ pub enum GutterType {
     Diff,
     /// Indicator for when code actions are available
     CodeActionHint,
+    /// Clickable indicator on lines that start a fold
+    Fold,
 }
 
 impl std::str::FromStr for GutterType {
@@ -920,8 +923,9 @@ impl std::str::FromStr for GutterType {
             "line-numbers" => Ok(Self::LineNumbers),
             "diff" => Ok(Self::Diff),
             "code-action-hint" => Ok(Self::CodeActionHint),
+            "fold" => Ok(Self::Fold),
             _ => anyhow::bail!(
-                "Gutter type can only be `diagnostics`, `spacer`, `line-numbers` or `diff`."
+                "Gutter type can only be `diagnostics`, `spacer`, `line-numbers`, `diff`, `code-action-hint` or `fold`."
             ),
         }
     }

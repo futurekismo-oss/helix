@@ -25,7 +25,7 @@ use helix_core::{
 use helix_view::{
     annotations::diagnostics::DiagnosticFilter,
     document::{Mode, SCRATCH_BUFFER_NAME},
-    editor::{CompleteAction, CursorShapeConfig},
+    editor::{CompleteAction, CursorShapeConfig, GutterType},
     graphics::{Color, CursorKind, Margin, Modifier, Rect, Style},
     input::{KeyEvent, MouseButton, MouseEvent, MouseEventKind},
     keyboard::{KeyCode, KeyModifiers},
@@ -1555,14 +1555,35 @@ impl EditorView {
 
                     let (view, doc) = current!(cxt.editor);
 
-                    let Some(path) = doc.path().map(ToOwned::to_owned) else {
-                        return EventResult::Ignored(None);
-                    };
-
                     if let Some(char_idx) =
                         view.pos_at_visual_coords(doc, coords.row as u16, coords.col as u16, true)
                     {
                         let line = doc.text().char_to_line(char_idx);
+                        let path = doc.path().map(ToOwned::to_owned);
+
+                        // Clicks on the fold gutter toggle the fold
+                        // starting on that line. Other gutter clicks keep
+                        // the breakpoint behavior below.
+                        let mut gutter_x = 0usize;
+                        let mut clicked_fold_gutter = false;
+                        for gutter in view.gutters() {
+                            let width = gutter.width(view, doc);
+                            if coords.col >= gutter_x && coords.col < gutter_x + width {
+                                clicked_fold_gutter = *gutter == GutterType::Fold;
+                                break;
+                            }
+                            gutter_x += width;
+                        }
+
+                        if clicked_fold_gutter
+                            && commands::toggle_fold_at_line_impl(cxt.editor, line)
+                        {
+                            return EventResult::Consumed(None);
+                        }
+
+                        let Some(path) = path else {
+                            return EventResult::Ignored(None);
+                        };
                         commands::dap_toggle_breakpoint_impl(cxt, path, line);
                         return EventResult::Consumed(None);
                     }

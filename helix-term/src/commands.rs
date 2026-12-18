@@ -6100,6 +6100,36 @@ fn unfold_all(cx: &mut Context) {
     }
 }
 
+/// Toggle the innermost fold starting on `line`. Used by clicks on the
+/// fold gutter indicator. Returns false when no fold starts on that line.
+pub(crate) fn toggle_fold_at_line_impl(editor: &mut Editor, line: usize) -> bool {
+    let target = {
+        let (_, doc) = current!(editor);
+        let text = doc.text().slice(..);
+        doc.fold_ranges()
+            .iter()
+            .filter_map(|range| {
+                let first_line = text.char_to_line(range.start);
+                let last_line = text.char_to_line(range.end.saturating_sub(1));
+                (first_line == line).then_some((range.start, last_line - first_line))
+            })
+            .min_by_key(|&(_, span)| span)
+            .map(|(start, _)| start)
+    };
+    let Some(start) = target else {
+        return false;
+    };
+
+    let (view, _) = current!(editor);
+    if view.folded_ranges.remove(&start) {
+        editor.set_status("Unfolded");
+    } else {
+        view.folded_ranges.insert(start);
+        editor.set_status("Folded");
+    }
+    true
+}
+
 /// One structural search hit in a file known to ast-grep.
 struct AstGrepMatch {
     path: PathBuf,

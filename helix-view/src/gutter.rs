@@ -33,6 +33,7 @@ impl GutterType {
             GutterType::Spacer => padding(editor, doc, view, theme, is_focused),
             GutterType::Diff => diff(editor, doc, view, theme, is_focused),
             GutterType::CodeActionHint => code_action_hint(editor, doc, view, theme, is_focused),
+            GutterType::Fold => fold(editor, doc, view, theme, is_focused),
         }
     }
 
@@ -43,6 +44,14 @@ impl GutterType {
             GutterType::Spacer => 1,
             GutterType::Diff => 1,
             GutterType::CodeActionHint => 1,
+            // No width when the language has no folds to show.
+            GutterType::Fold => {
+                if doc.fold_ranges().is_empty() {
+                    0
+                } else {
+                    1
+                }
+            }
         }
     }
 }
@@ -351,6 +360,50 @@ pub fn code_action_hint<'doc>(
     )
 }
 
+pub fn fold<'doc>(
+    _editor: &'doc Editor,
+    doc: &'doc Document,
+    view: &View,
+    theme: &Theme,
+    is_focused: bool,
+) -> GutterFn<'doc> {
+    let text = doc.text().slice(..);
+    // The innermost fold starting on each line, as line -> (span, folded).
+    // Clicking the indicator toggles this same fold.
+    let mut folds: std::collections::HashMap<usize, (usize, bool)> =
+        std::collections::HashMap::new();
+    for range in doc.fold_ranges() {
+        let first_line = text.char_to_line(range.start);
+        let last_line = text.char_to_line(range.end.saturating_sub(1));
+        let span = last_line - first_line;
+        let folded = view.folded_ranges.contains(&range.start);
+        match folds.get(&first_line) {
+            Some(&(existing_span, _)) if existing_span <= span => {}
+            _ => {
+                folds.insert(first_line, (span, folded));
+            }
+        }
+    }
+
+    let style = theme.get("ui.linenr");
+    let selected_style = theme.get("ui.linenr.selected");
+
+    Box::new(
+        move |line: usize, selected: bool, first_visual_line: bool, out: &mut String| {
+            if !first_visual_line {
+                return None;
+            }
+            let &(_, folded) = folds.get(&line)?;
+            write!(out, "{}", if folded { "▸" } else { "▾" }).unwrap();
+            Some(if selected && is_focused {
+                selected_style
+            } else {
+                style
+            })
+        },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -376,12 +429,14 @@ mod tests {
             Arc::new(ArcSwap::from_pointee(syntax::Loader::default())),
         );
 
-        assert_eq!(view.gutters.layout.len(), 5);
+        assert_eq!(view.gutters.layout.len(), 6);
         assert_eq!(view.gutters.layout[0].width(&view, &doc), 1);
         assert_eq!(view.gutters.layout[1].width(&view, &doc), 1);
-        assert_eq!(view.gutters.layout[2].width(&view, &doc), 3);
-        assert_eq!(view.gutters.layout[3].width(&view, &doc), 1);
+        // The test document has no syntax tree, so it has no folds.
+        assert_eq!(view.gutters.layout[2].width(&view, &doc), 0);
+        assert_eq!(view.gutters.layout[3].width(&view, &doc), 3);
         assert_eq!(view.gutters.layout[4].width(&view, &doc), 1);
+        assert_eq!(view.gutters.layout[5].width(&view, &doc), 1);
     }
 
     #[test]
