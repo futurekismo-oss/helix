@@ -2381,7 +2381,7 @@ impl Document {
         let Some(syntax) = self.syntax.as_ref() else {
             return;
         };
-        let loader: DynGuard<_> = self.syn_loader.load();
+        let loader: &helix_core::syntax::Loader = &self.syn_loader.load();
         let Some(query): Option<&helix_core::syntax::TextObjectQuery> =
             loader.fold_query(syntax.root_language())
         else {
