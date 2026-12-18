@@ -850,12 +850,11 @@ impl EditorView {
             .map(|head| format!("╱{head}╲ "));
 
         let scratch = PathBuf::from(SCRATCH_BUFFER_NAME);
-        let base_name = |doc: &Document| {
+        let base_name = |doc: &Document| -> String {
             doc.path()
                 .unwrap_or(&scratch)
                 .file_name()
-                .unwrap_or_default()
-                .to_str()
+                .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_default()
         };
         let fname = base_name(doc);
