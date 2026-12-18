@@ -15,7 +15,7 @@ use helix_core::{
     RopeSlice, Syntax,
 };
 use helix_view::{
-    graphics::{Margin, Rect, Style},
+    graphics::{Margin, Rect, Style, UnderlineStyle},
     theme::Modifier,
     Theme,
 };
@@ -161,18 +161,18 @@ fn layout_table(
         .max(rows.iter().map(Vec::len).max().unwrap_or(0));
 
     let mut widths = vec![0usize; column_count];
-    let mut all_rows: Vec<&Vec<String>> = Vec::with_capacity(rows.len() + 1);
+    let mut all_rows: Vec<&[String]> = Vec::with_capacity(rows.len() + 1);
     if let Some(header) = header {
         all_rows.push(header);
     }
-    all_rows.extend(rows.iter());
+    all_rows.extend(rows.iter().map(Vec::as_slice));
     for row in &all_rows {
         for (index, cell) in row.iter().enumerate() {
             widths[index] = widths[index].max(cell.width());
         }
     }
 
-    let padded = all_rows
+    let padded: Vec<Vec<String>> = all_rows
         .iter()
         .map(|row| {
             (0..column_count)
@@ -266,7 +266,7 @@ impl Markdown {
         let numbered_list_style = get_theme(Self::NUMBERED_LIST_STYLE);
         let unnumbered_list_style = get_theme(Self::UNNUMBERED_LIST_STYLE);
         let rule_style = get_theme(Self::RULE_STYLE);
-        let link_style = get_theme("markup.link.text").add_modifier(Modifier::UNDERLINED);
+        let link_style = get_theme("markup.link.text").underline_style(UnderlineStyle::Line);
         let math_style = text_style.add_modifier(Modifier::ITALIC);
         let heading_styles: Vec<Style> = Self::HEADING_STYLES
             .iter()
