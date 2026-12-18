@@ -1,0 +1,41 @@
+name: Tests (non-blocking)
+
+on:
+  push:
+    branches: [ master, main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  MSRV: "1.90"
+
+jobs:
+  test:
+    name: Test Suite
+    runs-on: ubuntu-latest
+    # Informational only. This workflow is separate from build.yml and
+    # cachix.yml, declares no needs relationship with them, and the job
+    # uses continue-on-error, so a test failure here neither fails this
+    # workflow run nor blocks the Build or Cachix workflows.
+    continue-on-error: true
+    timeout-minutes: 30
+    env:
+      RUST_BACKTRACE: 1
+      HELIX_LOG_LEVEL: info
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v7
+
+      - uses: ./.github/actions/rust-setup
+        with:
+          toolchain: ${{ env.MSRV }}
+          cache-key: build
+          cache-grammars: 'true'
+
+      - name: Run cargo test
+        run: cargo test --workspace
+
+      - name: Run cargo integration-test
+        run: cargo integration-test
