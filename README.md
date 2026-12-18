@@ -119,7 +119,7 @@ tabs next to it. The file type and the current local date and time sit on
 the right, with a diagnostic count added when the buffer has diagnostics.
 A tab shows a diagnostic count when its buffer has diagnostics. A modified
 buffer without diagnostics shows `[+]` instead. The mode chip in the
-statusline becomes slanted, the statusline separator becomes `/`, and
+statusline becomes a colored block, the statusline separator becomes `/`, and
 popups, menus, pickers, and info boxes get
 rounded borders. The frame color comes from the `ui.modern-frame` theme
 scope and falls back to `ui.window`. Enabling this reserves a one-cell

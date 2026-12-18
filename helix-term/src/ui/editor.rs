@@ -919,10 +919,9 @@ impl EditorView {
 
         // Chip styles: ensure every chip has a background that differs
         // from the bar background, swapping foreground and background
-        // when the theme style has none. The slanted edges are drawn in
-        // the chip background color on the bar background, so chips read
-        // as colored blocks even on themes that only define foreground
-        // colors for these scopes.
+        // when the theme style has none, so chips read as colored blocks
+        // even on themes that only define foreground colors for these
+        // scopes.
         let bar_style = editor
             .theme
             .try_get("ui.bufferline.background")
@@ -945,15 +944,13 @@ impl EditorView {
         let active_chip_style = ensure_chip_bg(active_style);
         let inactive_chip_style = ensure_chip_bg(inactive_style);
 
+        // Chips are the text with one fully colored padding cell on each
+        // side. The padding cells take the place of the former slanted
+        // edge glyphs, so the colored box covers the whole chip width.
         let draw_chip = |surface: &mut Surface, x: u16, y: u16, text: &str, style: Style| -> u16 {
-            let edge_style = Style {
-                fg: style.bg,
-                bg: bar_bg,
-                ..Style::default()
-            };
-            let x = surface.set_stringn(x, y, "╱", 1, edge_style).0;
+            let x = surface.set_stringn(x, y, " ", 1, style).0;
             let x = surface.set_stringn(x, y, text, text.width(), style).0;
-            surface.set_stringn(x, y, "╲", 1, edge_style).0
+            surface.set_stringn(x, y, " ", 1, style).0
         };
 
         // Left chips: mode, project and branch.
@@ -1062,7 +1059,7 @@ impl EditorView {
                 active_chip_style,
             );
         } else if center_limit > 0 {
-            let clipped = format!("╱{center_chip}╲");
+            let clipped = format!(" {center_chip} ");
             surface.set_stringn(center_x, viewport.y, &clipped, center_limit, active_style);
         }
     }

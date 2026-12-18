@@ -174,12 +174,7 @@ where
         Mode::Normal => &modenames.normal,
     };
     let content = if visible {
-        if config.modern_ui {
-            // Slanted chip ends, like the bufferline when the modern UI is on.
-            format!("╱{mode_str}╲")
-        } else {
-            format!(" {mode_str} ")
-        }
+        format!(" {mode_str} ")
     } else {
         // If not focused, explicitly leave an empty space instead of returning None.
         " ".repeat(mode_str.width() + 2)
@@ -195,10 +190,10 @@ where
     };
     if visible && config.modern_ui {
         style = style.add_modifier(Modifier::BOLD | Modifier::ITALIC);
-        // Draw the slanted ends in the chip background color on the
-        // statusline background, so the mode reads as a colored chip
-        // even when the theme style has no distinct background. Swap
-        // foreground and background when it does not.
+        // The mode chip is the text with one fully colored padding cell
+        // on each side, so the mode reads as a colored block even when
+        // the theme style has no distinct background. Swap foreground
+        // and background when it does not.
         let bar_bg = context.editor.theme.get("ui.statusline").bg;
         let chip_style = if style.bg.is_some() && style.bg != bar_bg {
             style
@@ -211,14 +206,7 @@ where
         } else {
             style
         };
-        let edge_style = Style {
-            fg: chip_style.bg,
-            bg: bar_bg,
-            ..Style::default()
-        };
-        write(context, Span::styled("╱", edge_style));
-        write(context, Span::styled(mode_str.to_owned(), chip_style));
-        write(context, Span::styled("╲", edge_style));
+        write(context, Span::styled(format!(" {mode_str} "), chip_style));
         return;
     }
     write(context, Span::styled(content, style));
