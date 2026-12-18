@@ -60,10 +60,13 @@ pub fn render(context: &mut RenderContext, viewport: Rect, surface: &mut Surface
 
     surface.set_style(viewport.with_height(1), base_style);
 
-    // Left side of the status line.
-
     let config = context.editor.config();
+    let modern = config.modern_ui && context.focused;
 
+    if modern {
+        render_modern(context, viewport, surface, base_style);
+        return;
+    }
 
     for element_id in &config.statusline.left {
         let element_style = statusline_style(context, &element_id.to_string());
@@ -79,8 +82,6 @@ pub fn render(context: &mut RenderContext, viewport: Rect, surface: &mut Surface
         &context.parts.left,
         context.parts.left.width() as u16,
     );
-
-    // Right side of the status line.
 
     for element_id in &config.statusline.right {
         let element_style = statusline_style(context, &element_id.to_string());
@@ -100,8 +101,6 @@ pub fn render(context: &mut RenderContext, viewport: Rect, surface: &mut Surface
         context.parts.right.width() as u16,
     );
 
-    // Center of the status line.
-
     for element_id in &config.statusline.center {
         let element_style = statusline_style(context, &element_id.to_string());
         let render = get_render_function(*element_id);
@@ -110,13 +109,137 @@ pub fn render(context: &mut RenderContext, viewport: Rect, surface: &mut Surface
         })
     }
 
-    // Width of the empty space between the left and center area and between the center and right area.
     let spacing = 1u16;
-
     let edge_width = context.parts.left.width().max(context.parts.right.width()) as u16;
     let center_max_width = viewport.width.saturating_sub(2 * edge_width + 2 * spacing);
     let center_width = center_max_width.min(context.parts.center.width() as u16);
 
+    surface.set_spans(
+        viewport.x + viewport.width / 2 - center_width / 2,
+        viewport.y,
+        &context.parts.center,
+        center_width,
+    );
+}
+
+fn collect_group<'a>(context: &mut RenderContext<'a>, element_id: StatusLineElementID) -> Spans<'a> {
+    let element_style = statusline_style(context, &element_id.to_string());
+    let saved = std::mem::take(&mut context.parts.left);
+    let render = get_render_function(element_id);
+    (render)(context, |context, span| {
+        append(&mut context.parts.left, span, element_style)
+    });
+    std::mem::replace(&mut context.parts.left, saved)
+}
+
+fn group_bg(spans: &Spans<'_>, fallback: Style) -> Option<helix_view::graphics::Color> {
+    spans
+        .0
+        .iter()
+        .find_map(|span| span.style.bg)
+        .or(fallback.bg)
+}
+
+fn push_spans<'a>(dest: &mut Spans<'a>, src: Spans<'a>) {
+    dest.0.extend(src.0);
+}
+
+fn render_modern<'a>(
+    context: &mut RenderContext<'a>,
+    viewport: Rect,
+    surface: &mut Surface,
+    base_style: Style,
+) {
+    let config = context.editor.config();
+    let bar_bg = base_style.bg;
+
+    let mut left_groups: Vec<Spans<'a>> = Vec::new();
+    let has_logo = config
+        .statusline
+        .left
+        .iter()
+        .any(|e| matches!(e, helix_view::editor::StatusLineElement::Logo));
+    if !has_logo {
+        let logo = collect_group(context, helix_view::editor::StatusLineElement::Logo);
+        if logo.width() > 0 {
+            left_groups.push(logo);
+        }
+    }
+    for element_id in &config.statusline.left {
+        let group = collect_group(context, *element_id);
+        if group.width() > 0 {
+            left_groups.push(group);
+        }
+    }
+
+    let mut right_groups: Vec<Spans<'a>> = Vec::new();
+    for element_id in &config.statusline.right {
+        let group = collect_group(context, *element_id);
+        if group.width() > 0 {
+            right_groups.push(group);
+        }
+    }
+
+    let mut center = Spans::default();
+    for element_id in &config.statusline.center {
+        let group = collect_group(context, *element_id);
+        if group.width() > 0 {
+            push_spans(&mut center, group);
+        }
+    }
+
+    // Left: segments separated by powerline slants.
+    for (i, group) in left_groups.into_iter().enumerate() {
+        let bg = group_bg(&group, base_style);
+        push_spans(&mut context.parts.left, group);
+        if let Some(bg) = bg {
+            let mut sep_style = Style::default().fg(bg);
+            if let Some(bar_bg) = bar_bg {
+                sep_style = sep_style.bg(bar_bg);
+            }
+            append(&mut context.parts.left, Span::styled("", sep_style), Style::default());
+        } else if i == 0 {
+            append(&mut context.parts.left, Span::raw(" "), Style::default());
+        }
+    }
+
+    // Right: prepend slanted separator before each group.
+    for (i, group) in right_groups.into_iter().enumerate() {
+        let bg = group_bg(&group, base_style);
+        if let Some(bg) = bg {
+            let mut sep_style = Style::default().fg(bg);
+            if let Some(bar_bg) = bar_bg {
+                sep_style = sep_style.bg(bar_bg);
+            }
+            append(&mut context.parts.right, Span::styled("", sep_style), Style::default());
+        } else if i > 0 {
+            append(&mut context.parts.right, Span::raw(" "), Style::default());
+        }
+        push_spans(&mut context.parts.right, group);
+    }
+
+    surface.set_spans(
+        viewport.x,
+        viewport.y,
+        &context.parts.left,
+        context.parts.left.width() as u16,
+    );
+
+    surface.set_spans(
+        viewport.x
+            + viewport
+                .width
+                .saturating_sub(context.parts.right.width() as u16),
+        viewport.y,
+        &context.parts.right,
+        context.parts.right.width() as u16,
+    );
+
+    let spacing = 1u16;
+    let edge_width = context.parts.left.width().max(context.parts.right.width()) as u16;
+    let center_max_width = viewport.width.saturating_sub(2 * edge_width + 2 * spacing);
+    let center_width = center_max_width.min(center.width() as u16);
+    context.parts.center = center;
     surface.set_spans(
         viewport.x + viewport.width / 2 - center_width / 2,
         viewport.y,
@@ -135,6 +258,7 @@ where
     F: Fn(&mut RenderContext<'a>, Span<'a>) + Copy,
 {
     match element_id {
+        helix_view::editor::StatusLineElement::Logo => render_logo,
         helix_view::editor::StatusLineElement::Mode => render_mode,
         helix_view::editor::StatusLineElement::Spinner => render_lsp_spinner,
         helix_view::editor::StatusLineElement::FileBaseName => render_file_base_name,
@@ -182,6 +306,35 @@ fn statusline_style(context: &RenderContext, scope: &str) -> Style {
     }
 }
 
+fn render_logo<'a, F>(context: &mut RenderContext<'a>, write: F)
+where
+    F: Fn(&mut RenderContext<'a>, Span<'a>) + Copy,
+{
+    if !context.focused {
+        return;
+    }
+    let config = context.editor.config();
+    let style = if config.modern_ui || config.color_modes {
+        match context.editor.mode() {
+            Mode::Insert => context.editor.theme.get("ui.statusline.insert"),
+            Mode::Select => context.editor.theme.get("ui.statusline.select"),
+            Mode::Normal => context.editor.theme.get("ui.statusline.normal"),
+        }
+        .add_modifier(Modifier::BOLD)
+    } else {
+        Style::default()
+    };
+    let bar_bg = context.editor.theme.get("ui.statusline").bg;
+    let chip_style = if style.bg.is_some() && style.bg != bar_bg {
+        style
+    } else if let Some(fg) = style.fg {
+        Style { fg: bar_bg, bg: Some(fg), ..style }
+    } else {
+        style
+    };
+    write(context, Span::styled("  ", chip_style));
+}
+
 fn render_mode<'a, F>(context: &mut RenderContext<'a>, write: F)
 where
     F: Fn(&mut RenderContext<'a>, Span<'a>) + Copy,
@@ -194,11 +347,20 @@ where
         Mode::Select => &modenames.select,
         Mode::Normal => &modenames.normal,
     };
-    let content = if visible {
-        format!(" {mode_str} ")
+    let display = if config.modern_ui {
+        let icon = match context.editor.mode() {
+            Mode::Insert => "󰏫",
+            Mode::Select => "󰒉",
+            Mode::Normal => "󰋜",
+        };
+        format!("{icon} {mode_str}")
     } else {
-        // If not focused, explicitly leave an empty space instead of returning None.
-        " ".repeat(mode_str.width() + 2)
+        mode_str.clone()
+    };
+    let content = if visible {
+        format!(" {display} ")
+    } else {
+        " ".repeat(display.width() + 2)
     };
     let mut style = if visible && (config.color_modes || config.modern_ui) {
         match context.editor.mode() {

@@ -1,0 +1,53 @@
+# Darker Catppuccin Mocha variant inspired by inspo/nvim.
+inherits = "catppuccin_mocha"
+
+"ui.window" = { fg = "base" }
+"ui.background.separator" = { fg = "base" }
+"ui.cursorline.primary" = { bg = "cursorline" }
+"ui.virtual.indent-guide" = { fg = "surface0" }
+"ui.statusline" = { fg = "subtext1", bg = "mantle" }
+"ui.statusline.inactive" = { fg = "overlay0", bg = "mantle" }
+"ui.statusline.normal" = { fg = "base", bg = "blue", modifiers = ["bold"] }
+"ui.statusline.insert" = { fg = "base", bg = "green", modifiers = ["bold"] }
+"ui.statusline.select" = { fg = "base", bg = "mauve", modifiers = ["bold"] }
+"ui.bufferline.background" = { bg = "crust" }
+"ui.popup" = { fg = "text", bg = "mantle" }
+"ui.help" = { fg = "overlay2", bg = "mantle" }
+"ui.menu" = { fg = "overlay2", bg = "mantle" }
+"ui.menu.selected" = { fg = "text", bg = "surface0", modifiers = ["bold"] }
+"ui.modern-frame" = { fg = "surface1" }
+"ui.virtual.indent-guide.active" = { fg = "lavender" }
+
+[palette]
+rosewater = "#f5e0dc"
+flamingo = "#f2cdcd"
+pink = "#f5c2e7"
+mauve = "#cba6f7"
+red = "#f38ba8"
+maroon = "#eba0ac"
+peach = "#fab387"
+yellow = "#f9e2af"
+green = "#a6e3a1"
+teal = "#94e2d5"
+sky = "#89dceb"
+sapphire = "#74c7ec"
+blue = "#89b4fa"
+lavender = "#b4befe"
+text = "#cdd6f4"
+subtext1 = "#bac2de"
+subtext0 = "#a6adc8"
+overlay2 = "#9399b2"
+overlay1 = "#7f849c"
+overlay0 = "#6c7086"
+surface2 = "#585b70"
+surface1 = "#45475a"
+surface0 = "#313244"
+base = "#131316"
+mantle = "#101013"
+crust = "#0C0C0C"
+
+cursorline = "#1f1f24"
+secondary_cursor = "#b5a6a8"
+secondary_cursor_select = "#878ec0"
+secondary_cursor_normal = "#b5a6a8"
+secondary_cursor_insert = "#7ea87f"

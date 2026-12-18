@@ -764,6 +764,9 @@ impl Default for ModeConfig {
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum StatusLineElement {
+    /// A logo chip
+    Logo,
+
     /// The editor mode (Normal, Insert, Visual/Selection)
     Mode,
 
@@ -841,6 +844,7 @@ impl Display for StatusLineElement {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         use StatusLineElement::*;
         let element = match self {
+            Logo => "logo",
             Mode => "mode",
             Spinner => "spinner",
             FileBaseName => "file-base-name",
