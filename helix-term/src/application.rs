@@ -577,6 +577,11 @@ impl Application {
     }
 
     pub async fn handle_idle_timeout(&mut self) {
+        // Recompute fold ranges and spellcheck results that were only
+        // mapped through edits since the last idle refresh.
+        for doc in self.editor.documents_mut() {
+            doc.refresh_deferred_annotations();
+        }
         let mut cx = crate::compositor::Context {
             editor: &mut self.editor,
             jobs: &mut self.jobs,

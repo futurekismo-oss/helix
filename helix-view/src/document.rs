@@ -216,6 +216,15 @@ pub struct Document {
     /// Foldable regions in the current text as character ranges, from the
     /// language's `folds.scm` query. Recomputed when the syntax tree changes.
     fold_ranges: Vec<std::ops::Range<usize>>,
+    /// Whether `fold_ranges` were mapped through recent edits instead of
+    /// being recomputed from the syntax tree. Refreshed on idle.
+    fold_ranges_dirty: bool,
+    /// Whether spellchecking results were mapped through recent edits
+    /// instead of being recomputed. Refreshed on idle.
+    spellcheck_dirty: bool,
+    /// Memoized sticky-scroll lines, keyed by (view, anchor char, document
+    /// version, syntax tree root node id).
+    sticky_cache: Cell<Option<(ViewId, usize, i32, usize, std::rc::Rc<Vec<usize>>)>>,
     pub(crate) language_servers: HashMap<LanguageServerName, Arc<Client>>,
 
     diff_handle: Option<DiffHandle>,
@@ -787,6 +796,9 @@ impl Document {
             spellcheck_enabled,
             spellcheck_typos: Vec::new(),
             fold_ranges: Vec::new(),
+            fold_ranges_dirty: false,
+            spellcheck_dirty: false,
+            sticky_cache: Cell::new(None),
             version: 0,
             history: Cell::new(History::default()),
             savepoints: Vec::new(),
@@ -1603,7 +1615,25 @@ impl Document {
                 self.syntax = None;
             }
         }
-        self.update_fold_ranges();
+        // Map fold ranges through the change and defer recomputing them
+        // from the syntax tree until idle. Running the folds query over
+        // the whole tree on every edit is the expensive part; the mapped
+        // ranges stay approximately correct in the meantime, like the
+        // diagnostics below.
+        changes.update_positions(
+            self.fold_ranges
+                .iter_mut()
+                .map(|range| (&mut range.start, Assoc::After)),
+        );
+        changes.update_positions(self.fold_ranges.iter_mut().filter_map(|range| {
+            if range.start >= range.end {
+                None
+            } else {
+                Some((&mut range.end, Assoc::Before))
+            }
+        }));
+        self.fold_ranges.retain(|range| range.start < range.end);
+        self.fold_ranges_dirty = true;
 
         // TODO: all of that should likely just be hooks
         // start computing the diff in parallel
@@ -1652,7 +1682,23 @@ impl Document {
         });
 
         if self.spellcheck_enabled {
-            self.refresh_spellcheck();
+            // Map typo ranges through the change and defer rechecking
+            // the whole text until idle, like fold ranges above.
+            changes.update_positions(
+                self.spellcheck_typos
+                    .iter_mut()
+                    .map(|typo| (&mut typo.range.start, Assoc::After)),
+            );
+            changes.update_positions(self.spellcheck_typos.iter_mut().filter_map(|typo| {
+                if typo.range.start >= typo.range.end {
+                    None
+                } else {
+                    Some((&mut typo.range.end, Assoc::Before))
+                }
+            }));
+            self.spellcheck_typos
+                .retain(|typo| typo.range.start < typo.range.end);
+            self.spellcheck_dirty = true;
         }
 
         // Update the inlay hint annotations' positions, helping ensure they are displayed in the proper place
@@ -2410,6 +2456,19 @@ impl Document {
         ranges.sort_by_key(|range| range.start);
         ranges.dedup();
         self.fold_ranges = ranges;
+        self.fold_ranges_dirty = false;
+    }
+
+    /// Recompute fold ranges and spellcheck results that were only mapped
+    /// through recent edits. Called on idle, and by fold and spellcheck
+    /// commands that need exact ranges.
+    pub fn refresh_deferred_annotations(&mut self) {
+        if self.fold_ranges_dirty {
+            self.update_fold_ranges();
+        }
+        if self.spellcheck_dirty {
+            self.refresh_spellcheck();
+        }
     }
 
     /// Lines to pin at the top of a view for sticky scroll: the start
@@ -2428,6 +2487,27 @@ impl Document {
         let anchor_line = text.char_to_line(anchor);
         if anchor_line == 0 {
             return Vec::new();
+        }
+        // Memoized: this is called several times per frame (through
+        // inner_area/inner_height and the sticky renderer).
+        let root_id = syntax.tree().root_node().id();
+        if let Some((view, cached_anchor, cached_version, cached_root, lines)) =
+            self.sticky_cache.take()
+        {
+            if view == view_id
+                && cached_anchor == anchor
+                && cached_version == self.version
+                && cached_root == root_id
+            {
+                self.sticky_cache.set(Some((
+                    view_id,
+                    anchor,
+                    self.version,
+                    root_id,
+                    lines.clone(),
+                )));
+                return (*lines).clone();
+            }
         }
         let anchor_byte = text.char_to_byte(anchor) as u32;
         let Some(node) = syntax.named_descendant_for_byte_range(anchor_byte, anchor_byte) else {
@@ -2448,6 +2528,13 @@ impl Document {
         lines.dedup();
         let keep_from = lines.len().saturating_sub(3);
         lines.drain(..keep_from);
+        self.sticky_cache.set(Some((
+            view_id,
+            anchor,
+            self.version,
+            root_id,
+            std::rc::Rc::new(lines.clone()),
+        )));
         lines
     }
 
@@ -2472,6 +2559,7 @@ impl Document {
         } else {
             Vec::new()
         };
+        self.spellcheck_dirty = false;
     }
 
     pub fn replace_diagnostics(
