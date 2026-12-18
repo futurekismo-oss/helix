@@ -37,7 +37,7 @@ impl Info {
             .map(|(item, _)| item.as_ref().width())
             .max()
             .unwrap()
-            .min(3);
+            .max(3);
         let mut text = String::new();
 
         for (item, desc) in body {
