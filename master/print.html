@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "colibri";
             const default_dark_theme = "colibri";
-            window.path_to_searchindex_js = "searchindex-d1373c9a.js";
+            window.path_to_searchindex_js = "searchindex-92d8d3d3.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c2fa7ea4.js"></script>
@@ -1579,6 +1579,7 @@ space.B = ":echo %sh{git blame -L %{cursor_line},+1 %{buffer_name}}"
 <tr><td><code>:pipe</code>, <code>:|</code></td><td>Pipe each selection to the shell command.</td></tr>
 <tr><td><code>:pipe-to</code></td><td>Pipe each selection to the shell command, ignoring output.</td></tr>
 <tr><td><code>:run-shell-command</code>, <code>:sh</code>, <code>:!</code></td><td>Run a shell command</td></tr>
+<tr><td><code>:run-interactive</code></td><td>Run a shell command with inherited standard streams</td></tr>
 <tr><td><code>:reset-diff-change</code>, <code>:diffget</code>, <code>:diffg</code></td><td>Reset the diff change at the cursor position.</td></tr>
 <tr><td><code>:clear-register</code></td><td>Clear given register. If no argument is provided, clear all registers.</td></tr>
 <tr><td><code>:set-register</code></td><td>Set contents of the given register.</td></tr>
@@ -1592,6 +1593,9 @@ space.B = ":echo %sh{git blame -L %{cursor_line},+1 %{buffer_name}}"
 <tr><td><code>:workspace-trust</code></td><td>Allow language servers and local config for the current workspace.</td></tr>
 <tr><td><code>:workspace-untrust</code></td><td>Revoke the current workspace’s trust grant or exclusion.</td></tr>
 <tr><td><code>:workspace-exclude</code></td><td>Mark the current workspace as never-prompt. Never prompts for trust again.</td></tr>
+<tr><td><code>:align-text-left</code>, <code>:atl</code></td><td>Align text to the left</td></tr>
+<tr><td><code>:align-text-center</code>, <code>:atc</code></td><td>Center-align text, optionally pass a number overriding the current document’s text width</td></tr>
+<tr><td><code>:align-text-right</code>, <code>:atr</code></td><td>Align text to the right, optionally pass a number overriding the current document’s text width</td></tr>
 </tbody>
 </table>
 </div>
@@ -1817,6 +1821,11 @@ space.B = ":echo %sh{git blame -L %{cursor_line},+1 %{buffer_name}}"
 <tr><td><code>keep_primary_selection</code></td><td>Keep primary selection</td><td>normal: <code>,</code>, select: <code>,</code></td></tr>
 <tr><td><code>remove_primary_selection</code></td><td>Remove primary selection</td><td>normal: <code>&lt;A-,&gt;</code>, select: <code>&lt;A-,&gt;</code></td></tr>
 <tr><td><code>completion</code></td><td>Invoke completion popup</td><td>insert: <code>&lt;C-x&gt;</code></td></tr>
+<tr><td><code>inline_completion_accept</code></td><td>Accept inline completion</td><td></td></tr>
+<tr><td><code>inline_completion_dismiss</code></td><td>Dismiss inline completion</td><td></td></tr>
+<tr><td><code>inline_completion_next</code></td><td>Cycle to next inline completion</td><td></td></tr>
+<tr><td><code>inline_completion_prev</code></td><td>Cycle to previous inline completion</td><td></td></tr>
+<tr><td><code>inline_completion_trigger</code></td><td>Trigger inline completion</td><td></td></tr>
 <tr><td><code>hover</code></td><td>Show docs for item under cursor</td><td>normal: <code>&lt;space&gt;k</code>, select: <code>&lt;space&gt;k</code></td></tr>
 <tr><td><code>toggle_comments</code></td><td>Comment/uncomment selections</td><td>normal: <code>&lt;C-c&gt;</code>, <code>&lt;space&gt;c</code>, select: <code>&lt;C-c&gt;</code>, <code>&lt;space&gt;c</code></td></tr>
 <tr><td><code>toggle_line_comments</code></td><td>Line comment/uncomment selections</td><td>normal: <code>&lt;space&gt;&lt;A-c&gt;</code>, select: <code>&lt;space&gt;&lt;A-c&gt;</code></td></tr>
@@ -2721,6 +2730,7 @@ Its settings will be merged with the configuration directory and the built-in co
 <li><a href="#editorstatusline-section"><code>[editor.statusline]</code> Section</a></li>
 <li><a href="#editorlsp-section"><code>[editor.lsp]</code> Section</a></li>
 <li><a href="#editorcursor-shape-section"><code>[editor.cursor-shape]</code> Section</a></li>
+<li><a href="#editorpicker-section"><code>[editor.picker]</code> Section</a></li>
 <li><a href="#editorfile-picker-section"><code>[editor.file-picker]</code> Section</a></li>
 <li><a href="#editorfile-explorer-section"><code>[editor.file-explorer]</code> Section</a></li>
 <li><a href="#editorbuffer-picker-section"><code>[editor.buffer-picker]</code> Section</a></li>
@@ -2752,6 +2762,7 @@ Its settings will be merged with the configuration directory and the built-in co
 <tr><th>Key</th><th>Description</th><th>Default</th></tr>
 </thead>
 <tbody>
+<tr><td><code>title-format</code></td><td>Format to use for window title. Supports <a href="#expansions">expansions</a>. Set to <code>""</code> to disable / leave the shell in charge</td><td><code>"hx %{buffer_name}:%{cursor_line}:%{cursor_column}"</code></td></tr>
 <tr><td><code>scrolloff</code></td><td>Number of lines of padding around the edge of the screen when scrolling</td><td><code>5</code></td></tr>
 <tr><td><code>mouse</code></td><td>Enable mouse mode</td><td><code>true</code></td></tr>
 <tr><td><code>mouse-yank-register</code></td><td>Which register to use for mouse yanks.</td><td> <code>*</code></td></tr>
@@ -2785,12 +2796,14 @@ Its settings will be merged with the configuration directory and the built-in co
 <tr><td><code>atomic-save</code></td><td>Whether to use atomic operations to write documents to disk. This prevents data loss if the editor is interrupted while writing the file, but may confuse some file watching/hot reloading programs.</td><td><code>true</code></td></tr>
 <tr><td><code>trim-final-newlines</code></td><td>Whether to automatically remove line-endings after the final one on write</td><td><code>false</code></td></tr>
 <tr><td><code>trim-trailing-whitespace</code></td><td>Whether to automatically remove whitespace preceding line endings on write</td><td><code>false</code></td></tr>
-<tr><td><code>popup-border</code></td><td>Draw border around <code>popup</code>, <code>menu</code>, <code>all</code>, or <code>none</code></td><td><code>"none"</code></td></tr>
-<tr><td><code>indent-heuristic</code></td><td>How the indentation for a newly inserted line is computed: <code>simple</code> just copies the indentation level from the previous line, <code>tree-sitter</code> computes the indentation based on the syntax tree and <code>hybrid</code> combines both approaches. If the chosen heuristic is not available, a different one will be used as a fallback (the fallback order being <code>hybrid</code> -&gt; <code>tree-sitter</code> -&gt; <code>simple</code>).</td><td><code>"hybrid"</code></td></tr>
+<tr><td><code>popup-border</code></td><td>Draw border around <code>popup</code>, <code>menu</code>, <code>all</code>, or <code>none</code></td><td><code>none</code></td></tr>
+<tr><td><code>rounded-corners</code></td><td>Set to <code>true</code> to draw rounded border corners</td><td><code>false</code></td></tr>
+<tr><td><code>indent-heuristic</code></td><td>How the indentation for a newly inserted line is computed: <code>simple</code> just copies the indentation level from the previous line, <code>tree-sitter</code> computes the indentation based on the syntax tree and <code>hybrid</code> combines both approaches. If the chosen heuristic is not available, a different one will be used as a fallback (the fallback order being <code>hybrid</code> -&gt; <code>tree-sitter</code> -&gt; <code>simple</code>).</td><td><code>hybrid</code></td></tr>
 <tr><td><code>jump-label-alphabet</code></td><td>The characters that are used to generate two character jump labels. Characters at the start of the alphabet are used first.</td><td><code>"abcdefghijklmnopqrstuvwxyz"</code></td></tr>
 <tr><td><code>end-of-line-diagnostics</code></td><td>Minimum severity of diagnostics to render at the end of the line. Set to <code>disable</code> to disable entirely. Refer to the setting about <code>inline-diagnostics</code> for more details</td><td><code>"hint"</code></td></tr>
 <tr><td><code>clipboard-provider</code></td><td>Which API to use for clipboard interaction. One of <code>pasteboard</code> (MacOS), <code>wayland</code>, <code>x-clip</code>, <code>x-sel</code>, <code>win32-yank</code>, <code>termux</code>, <code>tmux</code>, <code>windows</code>, <code>termcode</code>, <code>none</code>, or a custom command set.</td><td>Platform and environment specific.</td></tr>
 <tr><td><code>editor-config</code></td><td>Whether to read settings from <a href="https://editorconfig.org">EditorConfig</a> files</td><td><code>true</code></td></tr>
+<tr><td><code>welcome-screen</code></td><td>Whether to enable the welcome screen</td><td><code>true</code></td></tr>
 <tr><td><code>rainbow-brackets</code></td><td>Whether to render rainbow colors for matching brackets. Requires tree-sitter <code>rainbows.scm</code> queries for the language.</td><td><code>false</code></td></tr>
 <tr><td><code>spellcheck</code></td><td>Enable spellchecking with the built-in <a href="https://github.com/crate-ci/typos"><code>typos</code></a> dictionary, compiled into the editor. Only known misspellings are flagged, unknown words are left alone. New buffers start with spellchecking on when this is <code>true</code>; spellchecking for the current buffer can be toggled at any time with <code>Ctrl-,</code> (<code>toggle_spellcheck</code>) or <code>:toggle spellcheck</code>. Jump between mistakes with <code>]s</code> and <code>[s</code> and apply the first correction with <code>fix_spellcheck</code>.</td><td><code>false</code></td></tr>
 <tr><td><code>modern-ui</code></td><td>Use the modern UI styling instead of the classic UI. Draws a rounded frame around the editor (colored by the <code>ui.modern-frame</code> theme scope, falling back to <code>ui.window</code>), a top bar in the bufferline row with mode, project and branch chips on the left, the active buffer centered with the other open buffers as smaller tabs next to it (with diagnostic counts or a <code>[+]</code> marker), and the file type with its diagnostic count plus the current date and time on the right, a colored mode chip in the statusline, a <code>/</code> statusline separator, and rounded borders around popups, menus, pickers and info boxes. The top bar is always drawn while the modern UI is on, and replaces the buffer list shown by the bufferline. Leaving this <code>false</code> keeps the current UI unchanged. Spaces for the frame are reserved, so enabling this shrinks the text area by one cell on each side. Can be toggled at runtime with <code>:toggle modern-ui</code>.</td><td><code>false</code></td></tr>
@@ -2920,6 +2933,18 @@ change shape.</p>
 <tr><td><code>normal</code></td><td>Cursor shape in <a href="#normal-mode">normal mode</a></td><td><code>"block"</code></td></tr>
 <tr><td><code>insert</code></td><td>Cursor shape in <a href="#insert-mode">insert mode</a></td><td><code>"block"</code></td></tr>
 <tr><td><code>select</code></td><td>Cursor shape in <a href="#select--extend-mode">select mode</a></td><td><code>"block"</code></td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="editorpicker-section"><a class="header" href="#editorpicker-section"><code>[editor.picker]</code> Section</a></h3>
+<p>General options for pickers (will apply to file pickers, open buffers pickers, etc.).</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>Description</th><th>Default</th></tr>
+</thead>
+<tbody>
+<tr><td><code>scrolloff</code></td><td>Padding to keep between the vertical edges of the picker and the selected element when scrolling</td><td><code>3</code></td></tr>
 </tbody>
 </table>
 </div>
@@ -3095,6 +3120,7 @@ tabpad = "·" # Tabs will look like "→···" (depending on tab width)
 <tr><td><code>render</code></td><td>Whether to render indent guides</td><td><code>false</code></td></tr>
 <tr><td><code>character</code></td><td>Literal character to use for rendering the indent guide</td><td><code>"│"</code></td></tr>
 <tr><td><code>skip-levels</code></td><td>Number of indent levels to skip</td><td><code>0</code></td></tr>
+<tr><td><code>rainbow</code></td><td>Whether to render indent guides in rainbow colors</td><td><code>false</code></td></tr>
 </tbody>
 </table>
 </div>
@@ -3103,6 +3129,7 @@ tabpad = "·" # Tabs will look like "→···" (depending on tab width)
 render = true
 character = "╎" # Some characters that work well: "▏", "┆", "┊", "⸽"
 skip-levels = 1
+rainbow = true
 </code></pre>
 <h3 id="editorgutters-section"><a class="header" href="#editorgutters-section"><code>[editor.gutters]</code> Section</a></h3>
 <p>For simplicity, <code>editor.gutters</code> accepts an array of gutter types, which will
@@ -3191,6 +3218,7 @@ wrap-indicator = ""  # set wrap-indicator to "" to hide it
 <tbody>
 <tr><td><code>enable</code></td><td>If set to true, then when the cursor is in a position with non-whitespace to its left, instead of inserting a tab, it will run <code>move_parent_node_end</code>. If there is only whitespace to the left, then it inserts a tab as normal. With the default bindings, to explicitly insert a tab character, press Shift-tab.</td><td><code>true</code></td></tr>
 <tr><td><code>supersede-menu</code></td><td>Normally, when a menu is on screen, such as when auto complete is triggered, the tab key is bound to cycling through the items. This means when menus are on screen, one cannot use the tab key to trigger the <code>smart-tab</code> command. If this option is set to true, the <code>smart-tab</code> command always takes precedence, which means one cannot use the tab key to cycle through menu items. One of the other bindings must be used instead, such as arrow keys or <code>C-n</code>/<code>C-p</code>.</td><td><code>false</code></td></tr>
+<tr><td><code>accept-inline-completion</code></td><td>When an inline completion (ghost text) is visible, pressing tab will accept it instead of performing the normal <code>smart-tab</code> action. If no inline completion is visible, tab behaves as usual.</td><td><code>false</code></td></tr>
 </tbody>
 </table>
 </div>
@@ -3432,11 +3460,22 @@ supported by your terminal emulator.</p>
 berry = "#2A2A4D"
 </code></pre>
 <h3 id="rainbow"><a class="header" href="#rainbow">Rainbow</a></h3>
-<p>The <code>rainbow</code> key is used for rainbow highlight for matching brackets.
+<p>The <code>rainbow</code> key is used for rainbow highlighting for matching brackets and indentation guides.
 The key is a list of styles.</p>
 <pre><code class="language-toml">rainbow = ["#ff0000", "#ffa500", "#fff000", { fg = "#00ff00", modifiers = ["bold"] }]
 </code></pre>
 <p>Colors from the palette and modifiers may be used.</p>
+<p>The <code>rainbow-brackets</code> and <code>rainbow-indents</code> keys are used for rainbow highlights for matching brackets and indentation guides, respectively.
+They inherit their default value from the <code>rainbow</code> key, but may be specified to provide different highlighting patterns for brackets and indentation.
+For example, it may be desirable for indentation markers to be dimmer than brackets. (This is the default, when these are left unspecified.)</p>
+<pre><code class="language-toml">rainbow-brackets = ["#ff0000", "#ffa500", "#fff000", "#00ff00"]
+rainbow-indents = [
+  { fg = "#ff0000", modifiers = ["dim"] },
+  { fg = "#ffa500", modifiers = ["dim"] },
+  { fg = "#fff000", modifiers = ["dim"] },
+  { fg = "#00ff00", modifiers = ["dim"] }
+]
+</code></pre>
 <h3 id="scopes"><a class="header" href="#scopes">Scopes</a></h3>
 <p>The following is a list of scopes available to use for styling:</p>
 <h4 id="syntax-highlighting"><a class="header" href="#syntax-highlighting">Syntax highlighting</a></h4>
@@ -3720,7 +3759,7 @@ See also <a href="https://github.com/helix-editor/helix/issues/2380">#2380</a></
 <tr><td><code>ui.gutter.selected</code></td><td>Gutter for the line the cursor is on</td></tr>
 <tr><td><code>ui.linenr</code></td><td>Line numbers</td></tr>
 <tr><td><code>ui.linenr.selected</code></td><td>Line number for the line the cursor is on</td></tr>
-<tr><td><code>ui.statusline</code></td><td>Statusline</td></tr>
+<tr><td><code>ui.statusline</code></td><td>Statusline (support element style e.g. <code>ui.statusline.file-name</code>)</td></tr>
 <tr><td><code>ui.statusline.inactive</code></td><td>Statusline (unfocused document)</td></tr>
 <tr><td><code>ui.statusline.normal</code></td><td>Statusline mode during normal mode (<a href="#editor-section">only if <code>editor.color-modes</code> is enabled</a>)</td></tr>
 <tr><td><code>ui.statusline.insert</code></td><td>Statusline mode during insert mode (<a href="#editor-section">only if <code>editor.color-modes</code> is enabled</a>)</td></tr>
