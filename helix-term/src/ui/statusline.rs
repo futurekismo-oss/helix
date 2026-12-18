@@ -195,6 +195,31 @@ where
     };
     if visible && config.modern_ui {
         style = style.add_modifier(Modifier::BOLD | Modifier::ITALIC);
+        // Draw the slanted ends in the chip background color on the
+        // statusline background, so the mode reads as a colored chip
+        // even when the theme style has no distinct background. Swap
+        // foreground and background when it does not.
+        let bar_bg = context.editor.theme.get("ui.statusline").bg;
+        let chip_style = if style.bg.is_some() && style.bg != bar_bg {
+            style
+        } else if let Some(fg) = style.fg {
+            Style {
+                fg: bar_bg,
+                bg: Some(fg),
+                ..style
+            }
+        } else {
+            style
+        };
+        let edge_style = Style {
+            fg: chip_style.bg,
+            bg: bar_bg,
+            ..Style::default()
+        };
+        write(context, Span::styled("╱", edge_style));
+        write(context, Span::styled(mode_str.to_owned(), chip_style));
+        write(context, Span::styled("╲", edge_style));
+        return;
     }
     write(context, Span::styled(content, style));
 }

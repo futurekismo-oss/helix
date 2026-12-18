@@ -830,7 +830,6 @@ impl EditorView {
             Mode::Select => &config.statusline.mode.select,
             Mode::Normal => &config.statusline.mode.normal,
         };
-        let mode_chip = format!("╱{mode_name}╲ ");
         let mode_style = match editor.mode() {
             Mode::Insert => editor.theme.get("ui.statusline.insert"),
             Mode::Select => editor.theme.get("ui.statusline.select"),
@@ -843,11 +842,11 @@ impl EditorView {
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| root.display().to_string());
-        let project_chip = format!("╱{project}╲ ");
+        let project_chip = project;
         let branch_chip = doc
             .version_control_head()
             .filter(|head| !head.is_empty())
-            .map(|head| format!("╱{head}╲ "));
+            .map(|head| head.to_string());
 
         let scratch = PathBuf::from(SCRATCH_BUFFER_NAME);
         let base_name = |doc: &Document| -> String {
@@ -864,7 +863,7 @@ impl EditorView {
             .map(|index| index + 1)
             .unwrap_or(1);
         let center_chip = format!(
-            "╱[{index}] {}{}╲",
+            "[{index}] {}{}",
             fname,
             if doc.is_modified() { "[+]" } else { "" }
         );
@@ -899,57 +898,98 @@ impl EditorView {
             .unwrap_or(helix_view::document::DEFAULT_LANGUAGE_NAME);
         let diagnostics = doc.diagnostics().len();
         let right_chip = if diagnostics > 0 {
-            format!("╱{language} ●{diagnostics}╲")
+            format!("{language} ●{diagnostics}")
         } else {
-            format!("╱{language}╲")
+            language.to_owned()
+        };
+
+        // Chip styles: ensure every chip has a background that differs
+        // from the bar background, swapping foreground and background
+        // when the theme style has none. The slanted edges are drawn in
+        // the chip background color on the bar background, so chips read
+        // as colored blocks even on themes that only define foreground
+        // colors for these scopes.
+        let bar_style = editor
+            .theme
+            .try_get("ui.bufferline.background")
+            .unwrap_or_else(|| editor.theme.get("ui.statusline"));
+        let bar_bg = bar_style.bg;
+        let ensure_chip_bg = |style: Style| -> Style {
+            if style.bg.is_some() && style.bg != bar_bg {
+                style
+            } else if let Some(fg) = style.fg {
+                Style {
+                    fg: bar_bg,
+                    bg: Some(fg),
+                    ..style
+                }
+            } else {
+                style
+            }
+        };
+        let mode_style = ensure_chip_bg(mode_style);
+        let active_chip_style = ensure_chip_bg(active_style);
+        let inactive_chip_style = ensure_chip_bg(inactive_style);
+
+        let draw_chip = |surface: &mut Surface, x: u16, y: u16, text: &str, style: Style| -> u16 {
+            let edge_style = Style {
+                fg: style.bg,
+                bg: bar_bg,
+                ..Style::default()
+            };
+            let x = surface.set_stringn(x, y, "╱", 1, edge_style).0;
+            let x = surface.set_stringn(x, y, text, text.width(), style).0;
+            surface.set_stringn(x, y, "╲", 1, edge_style).0
         };
 
         // Left chips: mode, project and branch.
         let mut left_parts: Vec<(&str, Style)> = vec![
-            (mode_chip.as_str(), mode_style),
-            (project_chip.as_str(), inactive_style),
+            (mode_name.as_str(), mode_style),
+            (project_chip.as_str(), inactive_chip_style),
         ];
         if let Some(branch_chip) = branch_chip.as_ref() {
-            left_parts.push((branch_chip.as_str(), inactive_style));
+            left_parts.push((branch_chip.as_str(), inactive_chip_style));
         }
         let mut x = viewport.x;
         for (text, style) in left_parts {
+            let chip_width = text.width() + 2;
             let remaining = viewport.right().saturating_sub(x) as usize;
-            if remaining == 0 {
+            if remaining < chip_width + 1 {
                 break;
             }
-            x = surface.set_stringn(x, viewport.y, text, remaining, style).0;
+            x = draw_chip(surface, x, viewport.y, text, style);
+            x = x.saturating_add(1);
             if x >= viewport.right() {
                 break;
             }
         }
 
         // Right chips: file type with diagnostic count, then the clock.
-        let clock_chip = format!("╱{}╲", chrono::Local::now().format("%Y-%m-%d %H:%M"));
-        let right_width = right_chip.width().min(u16::MAX as usize) as u16;
-        let clock_width = clock_chip.width().min(u16::MAX as usize) as u16;
+        let clock_chip = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
+        let right_width = (right_chip.width() + 2).min(u16::MAX as usize) as u16;
+        let clock_width = (clock_chip.width() + 2).min(u16::MAX as usize) as u16;
         let right_cluster_width = right_width.saturating_add(1).saturating_add(clock_width);
         let right_start = viewport.right().saturating_sub(right_cluster_width);
         if (right_cluster_width as usize) <= viewport.width as usize {
-            surface.set_stringn(
+            let rx = draw_chip(
+                surface,
                 right_start,
                 viewport.y,
                 &right_chip,
-                right_width as usize,
-                inactive_style,
+                inactive_chip_style,
             );
-            surface.set_stringn(
-                right_start.saturating_add(right_width).saturating_add(1),
+            draw_chip(
+                surface,
+                rx.saturating_add(1),
                 viewport.y,
                 &clock_chip,
-                clock_width as usize,
-                inactive_style,
+                inactive_chip_style,
             );
         }
 
         // Center chip: the active buffer, with the other buffers as tabs
         // next to it.
-        let center_width = center_chip.width().min(u16::MAX as usize) as u16;
+        let center_width = (center_chip.width() + 2).min(u16::MAX as usize) as u16;
         let mut center_x = viewport.x + (viewport.width / 2).saturating_sub(center_width / 2);
         if center_x < x.saturating_add(1) {
             center_x = x.saturating_add(1);
@@ -981,14 +1021,17 @@ impl EditorView {
         }
 
         let center_limit = right_start.saturating_sub(center_x) as usize;
-        if center_limit > 0 {
-            surface.set_stringn(
+        if center_limit >= center_width as usize {
+            draw_chip(
+                surface,
                 center_x,
                 viewport.y,
                 &center_chip,
-                center_limit,
-                active_style,
+                active_chip_style,
             );
+        } else if center_limit > 0 {
+            let clipped = format!("╱{center_chip}╲");
+            surface.set_stringn(center_x, viewport.y, &clipped, center_limit, active_style);
         }
     }
 
