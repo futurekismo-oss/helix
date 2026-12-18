@@ -849,14 +849,13 @@ impl EditorView {
             .map(|head| head.to_string());
 
         let scratch = PathBuf::from(SCRATCH_BUFFER_NAME);
-        let base_name = |doc: &Document| -> String {
-            doc.path()
-                .unwrap_or(&scratch)
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default()
-        };
-        let fname = base_name(doc);
+        let fname = doc
+            .path()
+            .unwrap_or(&scratch)
+            .file_name()
+            .unwrap_or_default()
+            .to_str()
+            .unwrap_or_default();
         let index = editor
             .documents()
             .position(|doc| doc.id() == current_doc)
@@ -885,7 +884,14 @@ impl EditorView {
             } else {
                 String::new()
             };
-            let chip = format!(" {}{marker} ", base_name(other));
+            let other_name = other
+                .path()
+                .unwrap_or(&scratch)
+                .file_name()
+                .unwrap_or_default()
+                .to_str()
+                .unwrap_or_default();
+            let chip = format!(" {other_name}{marker} ");
             if position + 1 < index {
                 before_tabs.push(chip);
             } else {
@@ -965,7 +971,25 @@ impl EditorView {
         }
 
         // Right chips: file type with diagnostic count, then the clock.
-        let clock_chip = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
+        // Cache the formatted clock: Local::now plus formatting every
+        // frame is wasted work for a value that changes once a minute.
+        thread_local! {
+            static TOPBAR_CLOCK_CACHE: std::cell::RefCell<Option<(std::time::Instant, String)>> =
+                const { std::cell::RefCell::new(None) };
+        }
+        let clock_chip = TOPBAR_CLOCK_CACHE.with(|cache| {
+            let mut cache = cache.borrow_mut();
+            let expired = cache.as_ref().map_or(true, |(at, _)| {
+                at.elapsed() >= std::time::Duration::from_secs(30)
+            });
+            if expired {
+                *cache = Some((
+                    std::time::Instant::now(),
+                    chrono::Local::now().format("%Y-%m-%d %H:%M").to_string(),
+                ));
+            }
+            cache.as_ref().unwrap().1.clone()
+        });
         let right_width = (right_chip.width() + 2).min(u16::MAX as usize) as u16;
         let clock_width = (clock_chip.width() + 2).min(u16::MAX as usize) as u16;
         let right_cluster_width = right_width.saturating_add(1).saturating_add(clock_width);
