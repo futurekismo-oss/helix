@@ -500,15 +500,12 @@ impl Prompt {
             let background = theme.get("ui.help");
             surface.clear_with(area, background);
 
-            let border_type = BorderType::new(cx.editor.config().rounded_corners);
+            let config = cx.editor.config();
+            let border_type = BorderType::new(config.rounded_corners || config.modern_ui);
             let block = Block::bordered()
                 // .title(self.title.as_str())
-                .border_type(if cx.editor.config().modern_ui {
-                    BorderType::Rounded
-                } else {
-                    BorderType::Plain
-                })
-                .border_style(background);
+                .border_style(background)
+                .border_type(border_type);
 
             let inner = block.inner(area).inner(Margin::horizontal(1));
 

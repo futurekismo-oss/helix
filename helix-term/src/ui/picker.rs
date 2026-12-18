@@ -701,11 +701,9 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
         let background = cx.editor.theme.get("ui.background");
         surface.clear_with(area, background);
 
-        let block = Block::bordered().border_type(if cx.editor.config().modern_ui {
-            BorderType::Rounded
-        } else {
-            BorderType::Plain
-        });
+        let config = cx.editor.config();
+        let border_type = BorderType::new(config.rounded_corners || config.modern_ui);
+        let block: Block<'_> = Block::bordered().border_type(border_type);
 
         // calculate the inner area inside the box
         let inner = block.inner(area);
@@ -894,11 +892,9 @@ impl<T: 'static + Send + Sync, D: 'static + Send + Sync> Picker<T, D> {
         let directory = cx.editor.theme.get("ui.text.directory");
         surface.clear_with(area, background);
 
-        let block = Block::bordered().border_type(if cx.editor.config().modern_ui {
-            BorderType::Rounded
-        } else {
-            BorderType::Plain
-        });
+        let config = cx.editor.config();
+        let border_type = BorderType::new(config.rounded_corners || config.modern_ui);
+        let block: Block<'_> = Block::bordered().border_type(border_type);
 
         // calculate the inner area inside the box
         let inner = block.inner(area);
