@@ -6266,7 +6266,7 @@ fn ast_grep_replace(
         let Ok(url) = Url::from_file_path(&path) else {
             continue;
         };
-        let text_edits = edits
+        let text_edits: Vec<TextEdit> = edits
             .iter()
             .map(|edit| {
                 let start = ast_grep_byte_position(&source, edit.position);
