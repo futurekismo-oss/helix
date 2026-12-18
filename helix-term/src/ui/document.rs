@@ -444,14 +444,22 @@ impl<'a> TextRenderer<'a> {
             self.offset.col + self.viewport.width as usize + (self.indent_width as usize - 1),
         ) / self.indent_width as usize;
 
+        let active_style = self
+            .theme
+            .try_get("ui.virtual.indent-guide.active")
+            .unwrap_or(self.indent_guide_style);
+
         for i in self.starting_indent..end_indent {
             let x = self.viewport.x + (i as u16 * self.indent_width) - self.offset.col as u16;
             let y = self.viewport.y + row;
 
             debug_assert!(self.surface.in_bounds(x, y));
+            let is_active = i + 1 == end_indent;
             let indent_guide_style = if self.indent_guide_rainbow {
                 self.indent_guide_style
                     .patch(self.theme.get_indent_rainbow(i))
+            } else if is_active {
+                active_style
             } else {
                 self.indent_guide_style
             };
