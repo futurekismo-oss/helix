@@ -55,12 +55,14 @@ fn request_document_colors(editor: &mut Editor, doc_id: DocumentId) {
 
     let cancel = doc.color_swatch_controller.restart();
 
+    let snapshot = doc.text().clone();
+
     let mut seen_language_servers = HashSet::new();
     let mut futures: FuturesUnordered<_> = doc
         .language_servers_with_feature(LanguageServerFeature::DocumentColors)
         .filter(|ls| seen_language_servers.insert(ls.id()))
         .map(|language_server| {
-            let text = doc.text().clone();
+            let text = snapshot.clone();
             let offset_encoding = language_server.offset_encoding();
             let future = language_server
                 .text_document_document_color(doc.identifier(), None)
@@ -84,10 +86,6 @@ fn request_document_colors(editor: &mut Editor, doc_id: DocumentId) {
         })
         .collect();
 
-    if futures.is_empty() {
-        return;
-    }
-
     tokio::spawn(async move {
         let mut all_colors = Vec::new();
         loop {
@@ -99,8 +97,69 @@ fn request_document_colors(editor: &mut Editor, doc_id: DocumentId) {
                 None => return,
             }
         }
+        if all_colors.is_empty() {
+            all_colors = scan_hex_colors(&snapshot);
+        }
         job::dispatch(move |editor, _| attach_document_colors(editor, doc_id, all_colors)).await;
     });
+}
+
+/// Scan buffer text for hex color values: #rgb, #rrggbb, and
+/// #rrggbbaa (alpha digits are accepted and ignored). Used as a
+/// fallback when no language server reports document colors.
+fn scan_hex_colors(text: &helix_core::Rope) -> Vec<(usize, lsp::Color)> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut colors = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] != '#' {
+            i += 1;
+            continue;
+        }
+        if i > 0 && (chars[i - 1].is_alphanumeric() || chars[i - 1] == '#') {
+            i += 1;
+            continue;
+        }
+        let mut j = i + 1;
+        while j < chars.len() && chars[j].is_ascii_hexdigit() {
+            j += 1;
+        }
+        let valid_end = j >= chars.len() || !(chars[j].is_alphanumeric() || chars[j] == '_');
+        let digits = &chars[i + 1..j];
+        let color = match digits.len() {
+            3 | 4 => {
+                let nibble = |idx: usize| digits[idx].to_digit(16).unwrap() as f32 * 17.0 / 255.0;
+                Some(lsp::Color {
+                    red: nibble(0),
+                    green: nibble(1),
+                    blue: nibble(2),
+                    alpha: 1.0,
+                })
+            }
+            6 | 8 => {
+                let pair = |idx: usize| {
+                    let hi = digits[idx].to_digit(16).unwrap();
+                    let lo = digits[idx + 1].to_digit(16).unwrap();
+                    (hi * 16 + lo) as f32 / 255.0
+                };
+                Some(lsp::Color {
+                    red: pair(0),
+                    green: pair(2),
+                    blue: pair(4),
+                    alpha: 1.0,
+                })
+            }
+            _ => None,
+        };
+        match (valid_end, color) {
+            (true, Some(color)) => {
+                colors.push((i, color));
+                i = j;
+            }
+            _ => i += 1,
+        }
+    }
+    colors
 }
 
 fn attach_document_colors(
