@@ -1447,7 +1447,11 @@ impl EditorView {
                 .unwrap_or_default()
                 .to_str()
                 .unwrap_or_default();
-            let chip = format!(" {other_name}{marker} ");
+            let chip = if marker.is_empty() {
+                format!(" {other_name} ")
+            } else {
+                format!(" {other_name} {marker} ")
+            };
             if position + 1 < index {
                 before_tabs.push((other.id(), chip));
             } else {
