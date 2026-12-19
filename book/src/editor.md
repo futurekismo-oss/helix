@@ -389,6 +389,7 @@ Options for rendering vertical indent guides.
 | `rainbow`     | Whether to render indent guides in rainbow colors       | `false` |
 | `scope`       | Highlight the indent guide of the scope enclosing the cursor, underlining the scope opener line | `false` |
 | `chunk`       | Draw chunk corners, a horizontal bar, and a cursor arrow around the scope enclosing the cursor | `false` |
+| `animate`     | Animate the scope highlight expanding outward from the cursor over 400 ms                            | `false` |
 
 Example:
 
@@ -398,6 +399,9 @@ render = true
 character = "╎" # Some characters that work well: "▏", "┆", "┊", "⸽"
 skip-levels = 1
 rainbow = true
+scope = true
+chunk = true
+animate = true
 ```
 
 ### `[editor.gutters]` Section

@@ -36,7 +36,16 @@ use helix_view::{
     keyboard::{KeyCode, KeyModifiers},
     Document, Editor, Theme, View, ViewId,
 };
-use std::{mem::take, num::NonZeroUsize, ops, path::PathBuf, rc::Rc, sync::LazyLock};
+use std::{
+    collections::HashMap,
+    mem::take,
+    num::NonZeroUsize,
+    ops,
+    path::PathBuf,
+    rc::Rc,
+    sync::LazyLock,
+    time::{Duration, Instant},
+};
 
 use tui::{
     buffer::Buffer as Surface,
@@ -54,6 +63,7 @@ pub struct EditorView {
     /// Tracks if the terminal window is focused by reaction to terminal focus events
     terminal_focused: bool,
     pub sidebar: super::sidebar::Sidebar,
+    indent_anims: HashMap<ViewId, ((usize, usize, usize), Instant)>,
 }
 
 #[derive(Debug, Clone)]
@@ -79,7 +89,40 @@ impl EditorView {
             bufferline_info: BufferLineInfo::default(),
             terminal_focused: true,
             sidebar: super::sidebar::Sidebar::new(std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))),
+            indent_anims: HashMap::new(),
         }
+    }
+
+    /// Eased animation progress for an indent scope. Restarts when the
+    /// scope range or column changes, and runs for 400 ms.
+    fn scope_progress(
+        &mut self,
+        view_id: ViewId,
+        scope: Option<helix_view::document::IndentScope>,
+        animate: bool,
+    ) -> f32 {
+        let Some(scope) = scope else {
+            self.indent_anims.remove(&view_id);
+            return 1.0;
+        };
+        if !animate {
+            self.indent_anims.remove(&view_id);
+            return 1.0;
+        }
+        let key = (scope.start_line, scope.end_line, scope.indent_level);
+        let now = Instant::now();
+        let entry = self.indent_anims.entry(view_id).or_insert((key, now));
+        if entry.0 != key {
+            *entry = (key, now);
+        }
+        const TOTAL: Duration = Duration::from_millis(400);
+        let elapsed = entry.1.elapsed();
+        if elapsed >= TOTAL {
+            self.indent_anims.remove(&view_id);
+            return 1.0;
+        }
+        let p = (elapsed.as_secs_f32() / TOTAL.as_secs_f32()).clamp(0.0, 1.0);
+        1.0 - (1.0 - p) * (1.0 - p)
     }
 
     pub fn spinners_mut(&mut self) -> &mut ProgressSpinners {
@@ -2720,25 +2763,37 @@ impl Component for EditorView {
             self.render_bufferline(cx.editor, area.with_height(1), surface);
         }
 
-        let indent_scopes: Vec<Option<helix_view::document::IndentScope>> = {
+        let (indent_scopes, animate_indent): (
+            Vec<(ViewId, Option<helix_view::document::IndentScope>)>,
+            bool,
+        ) = {
             let guides = &config.indent_guides;
             if guides.render && (guides.scope || guides.chunk) {
-                cx.editor
-                    .tree
-                    .views()
-                    .map(|(view, _)| {
-                        let doc = cx.editor.document(view.doc).unwrap();
-                        doc.indent_scope(view.id)
-                    })
-                    .collect()
+                (
+                    cx.editor
+                        .tree
+                        .views()
+                        .map(|(view, _)| {
+                            let doc = cx.editor.document(view.doc).unwrap();
+                            (view.id, doc.indent_scope(view.id))
+                        })
+                        .collect(),
+                    guides.animate,
+                )
             } else {
-                Vec::new()
+                (Vec::new(), false)
             }
         };
 
+        let mut indent_animating = false;
         for (index, (view, is_focused)) in cx.editor.tree.views().enumerate() {
             let doc = cx.editor.document(view.doc).unwrap();
-            let indent_scope = indent_scopes.get(index).copied().flatten();
+            let (scope_view, indent_scope) = indent_scopes
+                .get(index)
+                .copied()
+                .unwrap_or((view.id, None));
+            let progress = self.scope_progress(scope_view, indent_scope, animate_indent);
+            indent_animating |= progress < 1.0;
             self.render_view(
                 cx.editor,
                 doc,
@@ -2747,11 +2802,15 @@ impl Component for EditorView {
                 surface,
                 is_focused,
                 indent_scope,
-                1.0,
+                progress,
             );
             if modern_ui {
                 Self::render_modern_view_label(cx.editor, doc, view, is_focused, surface);
             }
+        }
+
+        if indent_animating {
+            helix_event::request_redraw();
         }
 
         if let Some(frame) = modern_frame {
