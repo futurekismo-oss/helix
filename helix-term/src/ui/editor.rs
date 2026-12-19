@@ -1110,31 +1110,10 @@ impl EditorView {
             return;
         }
 
-        // Left breadcrumb (path)
         let base_bg = helix_view::graphics::Color::Rgb(19, 19, 23);
         let dim = Style::default()
             .fg(helix_view::graphics::Color::Rgb(88, 91, 112))
             .bg(base_bg);
-        if let Some(path) = doc.path() {
-            let display = path
-                .strip_prefix(doc.workspace_root())
-                .unwrap_or(path)
-                .to_string_lossy()
-                .to_string();
-            if !display.is_empty() {
-                let max = (area.width / 2).saturating_sub(2) as usize;
-                let x = area.x.saturating_add(1);
-                let y = area.y;
-                surface.set_stringn(x, y, " ", 1, dim);
-                let text = if display.width() > max && max > 1 {
-                    let tail: String = display.chars().rev().take(max.saturating_sub(1)).collect::<String>().chars().rev().collect();
-                    format!("…{tail}")
-                } else {
-                    display
-                };
-                surface.set_stringn(x + 1, y, &text, max, dim);
-            }
-        }
 
         let icons = ICONS.load();
         let mut parts: Vec<(String, Style)> = Vec::new();
