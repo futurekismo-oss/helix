@@ -496,7 +496,7 @@ where
                         context.editor.theme.get("hint"),
                     ),
                 );
-                write(context, Span::raw(hints.to_string()));
+                write(context, Span::raw(format!(" {hints}")));
             }
             Severity::Info if info > 0 => {
                 write(
@@ -506,7 +506,7 @@ where
                         context.editor.theme.get("info"),
                     ),
                 );
-                write(context, Span::raw(info.to_string()));
+                write(context, Span::raw(format!(" {info}")));
             }
             Severity::Warning if warnings > 0 => {
                 write(
@@ -516,7 +516,7 @@ where
                         context.editor.theme.get("warning"),
                     ),
                 );
-                write(context, Span::raw(warnings.to_string()));
+                write(context, Span::raw(format!(" {warnings}")));
             }
             Severity::Error if errors > 0 => {
                 write(
@@ -526,7 +526,7 @@ where
                         context.editor.theme.get("error"),
                     ),
                 );
-                write(context, Span::raw(errors.to_string()));
+                write(context, Span::raw(format!(" {errors}")));
             }
             _ => {}
         }
@@ -593,7 +593,7 @@ where
                         context.editor.theme.get("hint"),
                     ),
                 );
-                write(context, Span::raw(hint.to_string()));
+                write(context, Span::raw(format!(" {hint}")));
             }
             Severity::Info if info > 0 => {
                 write(
@@ -603,7 +603,7 @@ where
                         context.editor.theme.get("info"),
                     ),
                 );
-                write(context, Span::raw(info.to_string()));
+                write(context, Span::raw(format!(" {info}")));
             }
             Severity::Warning if warning > 0 => {
                 write(
@@ -613,7 +613,7 @@ where
                         context.editor.theme.get("warning"),
                     ),
                 );
-                write(context, Span::raw(warning.to_string()));
+                write(context, Span::raw(format!(" {warning}")));
             }
             Severity::Error if error > 0 => {
                 write(
@@ -623,7 +623,7 @@ where
                         context.editor.theme.get("error"),
                     ),
                 );
-                write(context, Span::raw(error.to_string()));
+                write(context, Span::raw(format!(" {error}")));
             }
             _ => {}
         }
