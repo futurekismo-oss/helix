@@ -25,6 +25,8 @@ inherits = "catppuccin_mocha"
 "ui.sidebar.input" = { fg = "text", bg = "surface0" }
 "ui.sidebar.error" = { fg = "red" }
 "ui.virtual.indent-guide.active" = { fg = "lavender" }
+"ui.virtual.indent-guide.scope" = { fg = "lavender" }
+"ui.virtual.indent-guide.chunk" = { fg = "mauve" }
 
 [palette]
 rosewater = "#f5e0dc"

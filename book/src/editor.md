@@ -387,6 +387,8 @@ Options for rendering vertical indent guides.
 | `character`   | Literal character to use for rendering the indent guide | `"│"`   |
 | `skip-levels` | Number of indent levels to skip                         | `0`     |
 | `rainbow`     | Whether to render indent guides in rainbow colors       | `false` |
+| `scope`       | Highlight the indent guide of the scope enclosing the cursor, underlining the scope opener line | `false` |
+| `chunk`       | Draw chunk corners, a horizontal bar, and a cursor arrow around the scope enclosing the cursor | `false` |
 
 Example:
 

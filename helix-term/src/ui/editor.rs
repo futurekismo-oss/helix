@@ -355,6 +355,8 @@ impl EditorView {
         viewport: Rect,
         surface: &mut Surface,
         is_focused: bool,
+        indent_scope: Option<helix_view::document::IndentScope>,
+        scope_progress: f32,
     ) {
         let inner = view.inner_area(doc);
         let area = view.area;
@@ -552,6 +554,8 @@ impl EditorView {
             overlays,
             theme,
             decorations,
+            indent_scope,
+            scope_progress,
         );
 
         // if we're not at the edge of the screen, draw a right border
@@ -2716,9 +2720,35 @@ impl Component for EditorView {
             self.render_bufferline(cx.editor, area.with_height(1), surface);
         }
 
-        for (view, is_focused) in cx.editor.tree.views() {
+        let indent_scopes: Vec<Option<helix_view::document::IndentScope>> = {
+            let guides = &config.indent_guides;
+            if guides.render && (guides.scope || guides.chunk) {
+                cx.editor
+                    .tree
+                    .views()
+                    .map(|(view, _)| {
+                        let doc = cx.editor.document(view.doc).unwrap();
+                        doc.indent_scope(view.id)
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            }
+        };
+
+        for (index, (view, is_focused)) in cx.editor.tree.views().enumerate() {
             let doc = cx.editor.document(view.doc).unwrap();
-            self.render_view(cx.editor, doc, view, area, surface, is_focused);
+            let indent_scope = indent_scopes.get(index).copied().flatten();
+            self.render_view(
+                cx.editor,
+                doc,
+                view,
+                area,
+                surface,
+                is_focused,
+                indent_scope,
+                1.0,
+            );
             if modern_ui {
                 Self::render_modern_view_label(cx.editor, doc, view, is_focused, surface);
             }
