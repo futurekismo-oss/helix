@@ -217,6 +217,12 @@ impl View {
             .min(self.area.height.saturating_sub(2) as usize)
     }
 
+    fn sticky_line_count_at(&self, doc: &Document, anchor: usize) -> usize {
+        doc.sticky_scroll_lines_at(anchor)
+            .len()
+            .min(self.area.height.saturating_sub(2) as usize)
+    }
+
     pub fn inner_area(&self, doc: &Document) -> Rect {
         self.area
             .clip_left(self.gutter_offset(doc))
@@ -323,13 +329,38 @@ impl View {
         };
 
         if new_anchor {
-            let v_off = if at_top {
+            // The sticky line count depends on the anchor, and the inner
+            // height depends on the sticky count. Choosing the anchor
+            // with the old height can therefore leave the cursor outside
+            // the new inner area, forcing an extra jump on the next
+            // keypress (visible as jerky scrolling with j/k). Iterate
+            // the anchor choice until the height it implies is stable.
+            let mut height = viewport.height as usize;
+            let mut v_off = if at_top {
                 scrolloff_top as isize
             } else {
                 viewport.height as isize - scrolloff_bottom as isize - 1
             };
-            (offset.anchor, offset.vertical_offset) =
-                char_idx_at_visual_offset(doc_text, cursor, -v_off, 0, &text_fmt, &annotations);
+            for _ in 0..4 {
+                (offset.anchor, offset.vertical_offset) =
+                    char_idx_at_visual_offset(doc_text, cursor, -v_off, 0, &text_fmt, &annotations);
+                if CENTERING {
+                    break;
+                }
+                let count = self.sticky_line_count_at(doc, offset.anchor);
+                let new_height = (self.area.height.saturating_sub(1) as usize).saturating_sub(count);
+                if new_height == height || new_height == 0 {
+                    break;
+                }
+                height = new_height;
+                let top = scrolloff.min(height.saturating_sub(1) / 2);
+                let bottom = scrolloff.min(height / 2);
+                v_off = if at_top {
+                    top as isize
+                } else {
+                    height as isize - bottom as isize - 1
+                };
+            }
         }
 
         if text_fmt.soft_wrap {

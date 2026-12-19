@@ -2591,6 +2591,33 @@ impl Document {
                 return (*lines).clone();
             }
         }
+        let lines = self.sticky_scroll_lines_at(anchor);
+        self.sticky_cache.set(Some((
+            view_id,
+            anchor,
+            self.version,
+            root_id,
+            std::rc::Rc::new(lines.clone()),
+        )));
+        lines
+    }
+
+    /// Sticky lines for a candidate anchor, without touching the cache.
+    /// Used when choosing a new scroll anchor so the sticky count at the
+    /// new anchor can be accounted for before committing to it.
+    pub fn sticky_scroll_lines_at(&self, anchor: usize) -> Vec<usize> {
+        if !self.config.load().sticky_scroll {
+            return Vec::new();
+        }
+        let Some(syntax) = self.syntax.as_ref() else {
+            return Vec::new();
+        };
+        let text = self.text.slice(..);
+        let anchor = anchor.min(text.len_chars());
+        let anchor_line = text.char_to_line(anchor);
+        if anchor_line == 0 {
+            return Vec::new();
+        }
         let anchor_byte = text.char_to_byte(anchor) as u32;
         let Some(node) = syntax.named_descendant_for_byte_range(anchor_byte, anchor_byte) else {
             return Vec::new();
@@ -2610,13 +2637,6 @@ impl Document {
         lines.dedup();
         let keep_from = lines.len().saturating_sub(3);
         lines.drain(..keep_from);
-        self.sticky_cache.set(Some((
-            view_id,
-            anchor,
-            self.version,
-            root_id,
-            std::rc::Rc::new(lines.clone()),
-        )));
         lines
     }
 
