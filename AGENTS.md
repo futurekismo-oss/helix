@@ -5,3 +5,4 @@
 - Make commits as you go.
 - Plan for the nvim-inspired modern UI look: `/home/futurekismo/.opencode/plan/modern-ui-nvim-look.md`.
 - UI look inspiration lives in `inspo/nvim/` (reference only).
+- The `Build` GitHub workflow is enabled on this fork. Pushes run it along with the Cachix, Pages, and non-blocking tests workflows.
