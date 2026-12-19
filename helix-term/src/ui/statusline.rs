@@ -144,6 +144,36 @@ fn push_spans<'a>(dest: &mut Spans<'a>, src: Spans<'a>) {
     dest.0.extend(src.0);
 }
 
+fn sep_style(
+    fg: helix_view::graphics::Color,
+    bg: Option<helix_view::graphics::Color>,
+) -> Style {
+    let mut style = Style::default().fg(fg);
+    if let Some(bg) = bg {
+        style = style.bg(bg);
+    }
+    style
+}
+
+/// Turn a group into a solid colored chip when it has no background that
+/// differs from the bar, by swapping its foreground to background. This
+/// mirrors the mode chip treatment so file name and file type read as
+/// colored blocks on themes that only define foreground colors.
+fn ensure_chip_bg(spans: &mut Spans<'_>, bar_bg: Option<helix_view::graphics::Color>) {
+    if let Some(bg) = spans.0.iter().find_map(|span| span.style.bg) {
+        if Some(bg) != bar_bg {
+            return;
+        }
+    }
+    let Some(chip) = spans.0.iter().find_map(|span| span.style.fg) else {
+        return;
+    };
+    for span in &mut spans.0 {
+        span.style.bg = Some(chip);
+        span.style.fg = bar_bg;
+    }
+}
+
 fn render_modern<'a>(
     context: &mut RenderContext<'a>,
     viewport: Rect,
@@ -153,30 +183,19 @@ fn render_modern<'a>(
     let config = context.editor.config();
     let bar_bg = base_style.bg;
 
-    let mut left_groups: Vec<Spans<'a>> = Vec::new();
-    let has_logo = config
-        .statusline
-        .left
-        .iter()
-        .any(|e| matches!(e, helix_view::editor::StatusLineElement::Logo));
-    if !has_logo {
-        let logo = collect_group(context, helix_view::editor::StatusLineElement::Logo);
-        if logo.width() > 0 {
-            left_groups.push(logo);
-        }
-    }
+    let mut left_groups: Vec<(StatusLineElementID, Spans<'a>)> = Vec::new();
     for element_id in &config.statusline.left {
         let group = collect_group(context, *element_id);
         if group.width() > 0 {
-            left_groups.push(group);
+            left_groups.push((*element_id, group));
         }
     }
 
-    let mut right_groups: Vec<Spans<'a>> = Vec::new();
+    let mut right_groups: Vec<(StatusLineElementID, Spans<'a>)> = Vec::new();
     for element_id in &config.statusline.right {
         let group = collect_group(context, *element_id);
         if group.width() > 0 {
-            right_groups.push(group);
+            right_groups.push((*element_id, group));
         }
     }
 
@@ -188,34 +207,92 @@ fn render_modern<'a>(
         }
     }
 
-    // Left: segments separated by powerline slants.
-    for (i, group) in left_groups.into_iter().enumerate() {
+    // Left: contiguous powerline segments. The separator between two
+    // segments takes the left segment color as foreground and the right
+    // segment color as background, so colored blocks (mode, file name)
+    // flow into each other without bar-colored gaps.
+    let mut prev_bg: Option<helix_view::graphics::Color> = None;
+    for (element_id, mut group) in left_groups {
+        if matches!(
+            element_id,
+            StatusLineElementID::FileName
+                | StatusLineElementID::FileBaseName
+                | StatusLineElementID::FileAbsolutePath
+        ) {
+            ensure_chip_bg(&mut group, bar_bg);
+        }
         let bg = group_bg(&group, base_style);
-        push_spans(&mut context.parts.left, group);
-        if let Some(bg) = bg {
-            let mut sep_style = Style::default().fg(bg);
-            if let Some(bar_bg) = bar_bg {
-                sep_style = sep_style.bg(bar_bg);
+        if let Some(prev) = prev_bg {
+            if bg != Some(prev) {
+                let sep_style = sep_style(prev, bg.or(bar_bg));
+                append(
+                    &mut context.parts.left,
+                    Span::styled("", sep_style),
+                    Style::default(),
+                );
             }
-            append(&mut context.parts.left, Span::styled("", sep_style), Style::default());
-        } else if i == 0 {
-            append(&mut context.parts.left, Span::raw(" "), Style::default());
+        }
+        push_spans(&mut context.parts.left, group);
+        prev_bg = bg;
+    }
+    if let Some(prev) = prev_bg {
+        if Some(prev) != bar_bg {
+            append(
+                &mut context.parts.left,
+                Span::styled("", sep_style(prev, bar_bg)),
+                Style::default(),
+            );
         }
     }
 
-    // Right: prepend slanted separator before each group.
-    for (i, group) in right_groups.into_iter().enumerate() {
+    // Right: mirrored segments. The leading edge of the cluster uses the
+    // opposite slant () to the left segments, like a chip facing inwards.
+    let mut prev_bg: Option<helix_view::graphics::Color> = bar_bg;
+    let mut first = true;
+    for (element_id, mut group) in right_groups {
+        if matches!(
+            element_id,
+            StatusLineElementID::FileType
+                | StatusLineElementID::FileName
+                | StatusLineElementID::FileBaseName
+                | StatusLineElementID::FileAbsolutePath
+        ) {
+            ensure_chip_bg(&mut group, bar_bg);
+        }
         let bg = group_bg(&group, base_style);
-        if let Some(bg) = bg {
-            let mut sep_style = Style::default().fg(bg);
-            if let Some(bar_bg) = bar_bg {
-                sep_style = sep_style.bg(bar_bg);
+        if first {
+            if let Some(cur) = bg {
+                if Some(cur) != bar_bg {
+                    append(
+                        &mut context.parts.right,
+                        Span::styled("", sep_style(cur, bar_bg)),
+                        Style::default(),
+                    );
+                }
             }
-            append(&mut context.parts.right, Span::styled("", sep_style), Style::default());
-        } else if i > 0 {
-            append(&mut context.parts.right, Span::raw(" "), Style::default());
+        } else if bg != prev_bg {
+            if let (Some(prev), Some(cur)) = (prev_bg, bg.or(bar_bg)) {
+                if prev != cur {
+                    append(
+                        &mut context.parts.right,
+                        Span::styled("", sep_style(prev, Some(cur))),
+                        Style::default(),
+                    );
+                }
+            }
         }
         push_spans(&mut context.parts.right, group);
+        prev_bg = bg;
+        first = false;
+    }
+    if let Some(prev) = prev_bg {
+        if Some(prev) != bar_bg {
+            append(
+                &mut context.parts.right,
+                Span::styled("", sep_style(prev, bar_bg)),
+                Style::default(),
+            );
+        }
     }
 
     surface.set_spans(
@@ -306,33 +383,12 @@ fn statusline_style(context: &RenderContext, scope: &str) -> Style {
     }
 }
 
-fn render_logo<'a, F>(context: &mut RenderContext<'a>, write: F)
+fn render_logo<'a, F>(_context: &mut RenderContext<'a>, _write: F)
 where
     F: Fn(&mut RenderContext<'a>, Span<'a>) + Copy,
 {
-    if !context.focused {
-        return;
-    }
-    let config = context.editor.config();
-    let style = if config.modern_ui || config.color_modes {
-        match context.editor.mode() {
-            Mode::Insert => context.editor.theme.get("ui.statusline.insert"),
-            Mode::Select => context.editor.theme.get("ui.statusline.select"),
-            Mode::Normal => context.editor.theme.get("ui.statusline.normal"),
-        }
-        .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default()
-    };
-    let bar_bg = context.editor.theme.get("ui.statusline").bg;
-    let chip_style = if style.bg.is_some() && style.bg != bar_bg {
-        style
-    } else if let Some(fg) = style.fg {
-        Style { fg: bar_bg, bg: Some(fg), ..style }
-    } else {
-        style
-    };
-    write(context, Span::styled("  ", chip_style));
+    // The logo element is kept for config compatibility but renders
+    // nothing; the mode chip alone anchors the left side.
 }
 
 fn render_mode<'a, F>(context: &mut RenderContext<'a>, write: F)
