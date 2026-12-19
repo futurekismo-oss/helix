@@ -1155,19 +1155,19 @@ impl EditorView {
         }
         if errors > 0 {
             let style = if is_focused { editor.theme.get("error").bg(base_bg) } else { dim };
-            parts.push((format!("{} ", errors), style));
+            parts.push((format!(" {} ", errors), style));
         }
         if warnings > 0 {
             let style = if is_focused { editor.theme.get("warning").bg(base_bg) } else { dim };
-            parts.push((format!("{} ", warnings), style));
+            parts.push((format!(" {} ", warnings), style));
         }
         if infos > 0 {
             let style = if is_focused { editor.theme.get("info").bg(base_bg) } else { dim };
-            parts.push((format!("{} ", infos), style));
+            parts.push((format!(" {} ", infos), style));
         }
         if hints > 0 {
             let style = if is_focused { editor.theme.get("hint").bg(base_bg) } else { dim };
-            parts.push((format!("{} ", hints), style));
+            parts.push((format!(" {} ", hints), style));
         }
         if !parts.is_empty() {
             parts.push(("┊ ".to_string(), dim));
@@ -1464,7 +1464,7 @@ impl EditorView {
             }
             let diagnostics = other.diagnostics().len();
             let marker = if diagnostics > 0 {
-                format!("●{diagnostics}")
+                format!("● {diagnostics}")
             } else if other.is_modified() {
                 "[+]".to_owned()
             } else {
@@ -1490,7 +1490,7 @@ impl EditorView {
             .unwrap_or(helix_view::document::DEFAULT_LANGUAGE_NAME);
         let diagnostics = doc.diagnostics().len();
         let right_chip = if diagnostics > 0 {
-            format!("{language} ●{diagnostics}")
+            format!("{language} ● {diagnostics}")
         } else {
             language.to_owned()
         };
