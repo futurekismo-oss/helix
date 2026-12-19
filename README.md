@@ -132,9 +132,6 @@ current date and time on the right.
 Two related options complete the look:
 
 ```toml
-[editor]
-sidebar = true
-
 [editor.indent-guides]
 render = true
 scope = true
@@ -142,10 +139,8 @@ chunk = true
 animate = true
 ```
 
-The sidebar is a file tree on the left. Toggle it with `<space>t` or
-`:sidebar-toggle` and focus it with `<space>T` or a click. While focused,
-`j` and `k` move, `Enter` opens or expands, `a` and `A` create a file or
-folder, `r` renames, and `d` deletes after confirmation. The indent guide
+Press `<space>t` or `<space>T` to open `yazi` in the current file's directory.
+Helix suspends the UI, runs yazi, and opens any files you choose. The indent guide
 options highlight the scope enclosing the cursor, draw chunk corners
 around it, and animate the highlight expanding outward from the cursor
 over 400 ms.

@@ -541,8 +541,8 @@ impl MappableCommand {
         goto_prev_spellcheck, "Goto previous spelling mistake",
         fix_spellcheck, "Replace spelling mistake under cursor with its first correction",
         toggle_fold, "Fold or unfold at cursor",
-        sidebar_toggle, "Toggle the file sidebar",
-        sidebar_focus, "Focus the file sidebar",
+        sidebar_toggle, "Open yazi file picker",
+        sidebar_focus, "Open yazi file picker",
         fold_all, "Fold all",
         unfold_all, "Unfold all",
         ast_search, "Search the workspace for a structural AST pattern",
@@ -6088,40 +6088,44 @@ fn fix_spellcheck(cx: &mut Context) {
         .set_status(format!("'{typo}' corrected to '{correction}'"));
 }
 
-fn set_sidebar_config(cx: &mut compositor::Context, open: bool) {
-    let mut config = (*cx.editor.config()).clone();
-    config.sidebar = open;
-    let _ = cx
-        .editor
-        .config_events
-        .0
-        .send(helix_view::editor::ConfigEvent::Update(Box::new(config)));
+fn yazi_open(cx: &mut Context) {
+    let cwd = helix_stdx::env::current_working_dir();
+    let (_, doc) = current!(cx.editor);
+    let current_path = doc.path().map(|p| p.to_path_buf());
+    let dir = current_path
+        .as_ref()
+        .and_then(|p| p.parent().map(|p| p.to_path_buf()))
+        .unwrap_or_else(|| cwd);
+
+    let chooser = std::env::temp_dir().join(format!(
+        "helix-yazi-chooser-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis()
+    ));
+    let mut args = Vec::new();
+    if let Some(path) = current_path.as_ref() {
+        args.push(path.display().to_string());
+    }
+    args.push("--chooser-file".to_string());
+    args.push(chooser.display().to_string());
+
+    cx.editor.pending_terminal_command = Some(helix_view::editor::TerminalCommand {
+        program: "yazi".to_string(),
+        args,
+        cwd: Some(dir),
+        chooser_file: Some(chooser),
+    });
 }
 
 fn sidebar_toggle(cx: &mut Context) {
-    cx.callback.push(Box::new(|compositor, cx| {
-        let open = !cx.editor.config().sidebar;
-        set_sidebar_config(cx, open);
-        if let Some(view) = compositor.find::<crate::ui::EditorView>() {
-            view.sidebar.visible_panel = open;
-            view.sidebar.focused = false;
-        }
-        cx.editor
-            .set_status(if open { "Sidebar opened" } else { "Sidebar closed" });
-    }));
+    yazi_open(cx);
 }
 
 fn sidebar_focus(cx: &mut Context) {
-    cx.callback.push(Box::new(|compositor, cx| {
-        if !cx.editor.config().sidebar {
-            set_sidebar_config(cx, true);
-        }
-        if let Some(view) = compositor.find::<crate::ui::EditorView>() {
-            view.sidebar.visible_panel = true;
-            view.sidebar.focused = true;
-        }
-        cx.editor.set_status("Sidebar focused");
-    }));
+    yazi_open(cx);
 }
 
 fn toggle_fold(cx: &mut Context) {
