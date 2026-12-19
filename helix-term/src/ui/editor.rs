@@ -64,6 +64,7 @@ pub struct EditorView {
     terminal_focused: bool,
     pub sidebar: super::sidebar::Sidebar,
     indent_anims: HashMap<ViewId, ((usize, usize, usize), Instant)>,
+    sidebar_root_checked: Instant,
 }
 
 #[derive(Debug, Clone)]
@@ -90,6 +91,7 @@ impl EditorView {
             terminal_focused: true,
             sidebar: super::sidebar::Sidebar::new(std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))),
             indent_anims: HashMap::new(),
+            sidebar_root_checked: Instant::now(),
         }
     }
 
@@ -2168,7 +2170,12 @@ impl EditorView {
             KeyCode::PageDown => self.sidebar.page_down(),
             KeyCode::PageUp => self.sidebar.page_up(),
             KeyCode::Char('l') | KeyCode::Right | KeyCode::Enter => {
-                self.sidebar.activate_selected(cx.editor);
+                let path = self.sidebar.selected_path();
+                if self.sidebar.activate_selected(cx.editor) {
+                    if let Some(path) = path {
+                        cx.editor.set_status(format!("Opened {}", path.display()));
+                    }
+                }
             }
             KeyCode::Char('h') | KeyCode::Left => self.sidebar.collapse_or_parent(),
             KeyCode::Char('a') => self.sidebar.start_create_file(),
@@ -2234,7 +2241,12 @@ impl EditorView {
                     if row >= 1 {
                         if let Some(pos) = self.sidebar.index_at_row(row) {
                             self.sidebar.select_index(pos);
-                            self.sidebar.activate_selected(cxt.editor);
+                            let path = self.sidebar.selected_path();
+                            if self.sidebar.activate_selected(cxt.editor) {
+                                if let Some(path) = path {
+                                    cxt.editor.set_status(format!("Opened {}", path.display()));
+                                }
+                            }
                         }
                     }
                     return EventResult::Consumed(None);
@@ -2694,9 +2706,12 @@ impl Component for EditorView {
             Some(_) => self.sidebar.visible_panel,
         };
         if should_open {
-            let root = helix_loader::find_workspace().0;
-            if self.sidebar.root != root {
-                self.sidebar.set_root(root);
+            if self.sidebar_root_checked.elapsed() >= Duration::from_secs(2) {
+                self.sidebar_root_checked = Instant::now();
+                let root = helix_loader::find_workspace().0;
+                if self.sidebar.root != root {
+                    self.sidebar.set_root(root);
+                }
             }
             let width = self.sidebar.width.min(area.width.saturating_sub(20));
             let sidebar_area = Rect::new(area.x, area.y, width, area.height);

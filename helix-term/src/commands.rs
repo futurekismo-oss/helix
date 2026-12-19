@@ -6105,9 +6105,6 @@ fn sidebar_toggle(cx: &mut Context) {
         if let Some(view) = compositor.find::<crate::ui::EditorView>() {
             view.sidebar.visible_panel = open;
             view.sidebar.focused = false;
-            if open {
-                view.sidebar.reload_preserving();
-            }
         }
         cx.editor
             .set_status(if open { "Sidebar opened" } else { "Sidebar closed" });
@@ -6122,7 +6119,6 @@ fn sidebar_focus(cx: &mut Context) {
         if let Some(view) = compositor.find::<crate::ui::EditorView>() {
             view.sidebar.visible_panel = true;
             view.sidebar.focused = true;
-            view.sidebar.reload_preserving();
         }
         cx.editor.set_status("Sidebar focused");
     }));

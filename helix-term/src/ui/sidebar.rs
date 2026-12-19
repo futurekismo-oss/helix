@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use helix_core::unicode::width::UnicodeWidthStr;
+use helix_core::unicode::width::{UnicodeWidthChar, UnicodeWidthStr};
 use helix_view::{
     graphics::{Modifier, Rect, Style},
     icons::ICONS,
@@ -42,6 +42,9 @@ pub struct Sidebar {
     pub input: String,
     pub message: Option<(String, bool)>,
     last_height: usize,
+    frame_count: u64,
+    dot_modified: HashSet<PathBuf>,
+    dot_broken: HashSet<PathBuf>,
 }
 
 impl Sidebar {
@@ -60,6 +63,9 @@ impl Sidebar {
             input: String::new(),
             message: None,
             last_height: 10,
+            frame_count: 0,
+            dot_modified: HashSet::new(),
+            dot_broken: HashSet::new(),
         };
         sidebar.reload();
         sidebar
@@ -316,20 +322,26 @@ impl Sidebar {
         }
     }
 
+    fn dir_context(&self, dir: &Path) -> String {
+        match dir.strip_prefix(&self.root) {
+            Ok(rel) if !rel.as_os_str().is_empty() => rel.display().to_string(),
+            _ if dir == self.root => ".".to_string(),
+            _ => dir.display().to_string(),
+        }
+    }
+
     pub fn start_create_file(&mut self) {
-        self.prompt = PromptKind::CreateFile {
-            dir: self.new_entry_dir(),
-        };
+        let dir = self.new_entry_dir();
+        self.message = Some((format!("in {}", self.dir_context(&dir)), false));
+        self.prompt = PromptKind::CreateFile { dir };
         self.input.clear();
-        self.message = None;
     }
 
     pub fn start_create_dir(&mut self) {
-        self.prompt = PromptKind::CreateDir {
-            dir: self.new_entry_dir(),
-        };
+        let dir = self.new_entry_dir();
+        self.message = Some((format!("in {}", self.dir_context(&dir)), false));
+        self.prompt = PromptKind::CreateDir { dir };
         self.input.clear();
-        self.message = None;
     }
 
     pub fn start_rename(&mut self) {
@@ -367,17 +379,15 @@ impl Sidebar {
     fn prompt_label(&self) -> String {
         match &self.prompt {
             PromptKind::None => String::new(),
-            PromptKind::CreateFile { dir } => {
-                format!("New file in {}: ", dir.display())
-            }
-            PromptKind::CreateDir { dir } => {
-                format!("New folder in {}: ", dir.display())
-            }
-            PromptKind::Rename { path } => {
-                format!("Rename {} to: ", path.display())
-            }
+            PromptKind::CreateFile { .. } => "New file: ".to_string(),
+            PromptKind::CreateDir { .. } => "New folder: ".to_string(),
+            PromptKind::Rename { .. } => "Rename: ".to_string(),
             PromptKind::Delete { path } => {
-                format!("Delete {}? (y/n) ", path.display())
+                let name = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| path.display().to_string());
+                format!("Delete {name}? (y/n) ")
             }
         }
     }
@@ -500,21 +510,25 @@ impl Sidebar {
             self.scroll = self.selected + 1 - list_height;
         }
 
-        // Modified / diagnostic state per open document path.
-        let mut modified: HashSet<PathBuf> = HashSet::new();
-        let mut broken: HashSet<PathBuf> = HashSet::new();
-        for doc in editor.documents() {
-            if let Some(p) = doc.path() {
-                if doc.is_modified() {
-                    modified.insert(p.to_path_buf());
-                }
-                if doc.diagnostics().iter().any(|d| {
-                    matches!(
-                        d.severity,
-                        Some(helix_core::diagnostic::Severity::Error)
-                    )
-                }) {
-                    broken.insert(p.to_path_buf());
+        // Modified / diagnostic state per open document path. Cached
+        // across frames and refreshed while focused or every 30 frames.
+        self.frame_count += 1;
+        if self.focused || self.frame_count % 30 == 1 {
+            self.dot_modified.clear();
+            self.dot_broken.clear();
+            for doc in editor.documents() {
+                if let Some(p) = doc.path() {
+                    if doc.is_modified() {
+                        self.dot_modified.insert(p.to_path_buf());
+                    }
+                    if doc.diagnostics().iter().any(|d| {
+                        matches!(
+                            d.severity,
+                            Some(helix_core::diagnostic::Severity::Error)
+                        )
+                    }) {
+                        self.dot_broken.insert(p.to_path_buf());
+                    }
                 }
             }
         }
@@ -559,64 +573,72 @@ impl Sidebar {
             } else {
                 "  "
             };
-            let icon_text = if entry.is_dir {
-                icons
-                    .fs()
-                    .directory()
-                    .map(|d| {
+            let row_bg = style.bg.or(bg_style.bg);
+            let on_row_bg = |icon_style: Style| -> Style {
+                let mut base = Style::default();
+                if let Some(bg) = row_bg {
+                    base = base.bg(bg);
+                }
+                base.patch(icon_style)
+            };
+            let mut x = area.x;
+            let right = area.right();
+            let mut put = |text: &str, st: Style| {
+                if x < right {
+                    x = surface.set_stringn(x, y, text, (right - x) as usize, st).0;
+                }
+            };
+            put(" ", style);
+            put(indent.as_str(), style);
+            put(marker, style);
+            if entry.is_dir {
+                match icons.fs().directory() {
+                    Some(d) => {
                         let icon = d.get_with_style_or_default(
                             &entry.name,
                             entry.expanded,
                             theme,
                             style,
                         );
-                        format!("{} ", icon.glyph())
-                    })
-                    .unwrap_or_else(|| "󰉋 ".to_string())
+                        let txt = format!("{} ", icon.glyph());
+                        put(txt.as_str(), on_row_bg(icon.style()));
+                    }
+                    None => put("󰉋 ", dir_style),
+                }
             } else {
-                icons
-                    .fs()
-                    .file()
-                    .map(|f| {
+                match icons.fs().file() {
+                    Some(f) => {
                         let icon = f.get_with_active_style_or_default(
                             &entry.path,
                             theme,
                             style,
                         );
-                        format!("{} ", icon.glyph())
-                    })
-                    .unwrap_or_else(|| "  ".to_string())
-            };
-            let mut text = format!(" {}{}{}{}", indent, marker, icon_text, entry.name);
-            if entry.is_dir {
-                text.push('/');
+                        let txt = format!("{} ", icon.glyph());
+                        put(txt.as_str(), on_row_bg(icon.style()));
+                    }
+                    None => put(" ", style),
+                }
             }
-            let dot = if broken.contains(&entry.path) {
+            let name_text = if entry.is_dir {
+                format!("{}/", entry.name)
+            } else {
+                entry.name.clone()
+            };
+            put(name_text.as_str(), style);
+            let dot = if self.dot_broken.contains(&entry.path) {
                 Some(error_style)
-            } else if modified.contains(&entry.path) {
+            } else if self.dot_modified.contains(&entry.path) {
                 Some(warning_style)
             } else {
                 None
             };
-            if let Some(dot_style) = dot {
-                let base_w = text.width();
-                let row_bg = style.bg;
-                let mut dot_style = dot_style;
+            if let Some(mut dot_style) = dot {
                 if let Some(bg) = row_bg {
                     dot_style = dot_style.bg(bg);
                 }
-                if base_w + 2 <= area.width as usize {
-                    text.push_str(" ●");
-                    surface.set_stringn(area.x, y, &text, area.width as usize, style);
-                    let dot_x = area.x + (base_w + 1) as u16;
-                    surface.set_stringn(dot_x, y, "●", 1, dot_style);
-                    continue;
-                }
+                put(" ", style);
+                put("●", dot_style);
             }
-            if text.width() > area.width as usize {
-                text = text.chars().take(area.width as usize).collect();
-            }
-            surface.set_stringn(area.x, y, &text, area.width as usize, style);
         }
 
         // Footer: message, prompt, or key hints.
@@ -651,7 +673,23 @@ impl Sidebar {
                 msg_style,
             );
             let label = self.prompt_label();
-            let prompt_text = format!(" {}{}▏", label, self.input);
+            let full = format!(" {}{}▏", label, self.input);
+            let width = area.width as usize;
+            let prompt_text = if full.width() <= width {
+                full
+            } else {
+                let mut tail = String::new();
+                let mut w = 0usize;
+                for ch in full.chars().rev() {
+                    let cw = ch.width().unwrap_or(0);
+                    if w + cw > width {
+                        break;
+                    }
+                    w += cw;
+                    tail.push(ch);
+                }
+                tail.chars().rev().collect()
+            };
             surface.clear_with(
                 Rect::new(area.x, footer_y + 1, area.width, 1),
                 input_style,
