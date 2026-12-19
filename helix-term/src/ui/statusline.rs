@@ -199,11 +199,13 @@ fn render_modern<'a>(
         }
     }
 
-    let mut center = Spans::default();
+    // Center elements join the left chip cluster in modern mode. The
+    // classic UI centers them across the bar, which leaves a large
+    // empty gap around a lone file name.
     for element_id in &config.statusline.center {
         let group = collect_group(context, *element_id);
         if group.width() > 0 {
-            push_spans(&mut center, group);
+            left_groups.push((*element_id, group));
         }
     }
 
@@ -312,17 +314,6 @@ fn render_modern<'a>(
         context.parts.right.width() as u16,
     );
 
-    let spacing = 1u16;
-    let edge_width = context.parts.left.width().max(context.parts.right.width()) as u16;
-    let center_max_width = viewport.width.saturating_sub(2 * edge_width + 2 * spacing);
-    let center_width = center_max_width.min(center.width() as u16);
-    context.parts.center = center;
-    surface.set_spans(
-        viewport.x + viewport.width / 2 - center_width / 2,
-        viewport.y,
-        &context.parts.center,
-        center_width,
-    );
 }
 
 fn append<'a>(buffer: &mut Spans<'a>, mut span: Span<'a>, base_style: Style) {
