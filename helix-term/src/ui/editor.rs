@@ -239,7 +239,7 @@ impl EditorView {
                 vec![
                     Span::raw(""),
                     Span::styled("<space>T", theme.get("markup.raw")),
-                    Span::raw(" │ open yazi"),
+                    Span::raw(" │ file explorer"),
                 ]
                 .into(),
                 Left,

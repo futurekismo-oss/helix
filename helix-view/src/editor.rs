@@ -1405,14 +1405,6 @@ use futures_util::stream::{Flatten, Once};
 
 type Diagnostics = BTreeMap<Uri, Vec<(lsp::Diagnostic, DiagnosticProvider)>>;
 
-#[derive(Debug, Clone)]
-pub struct TerminalCommand {
-    pub program: String,
-    pub args: Vec<String>,
-    pub cwd: Option<PathBuf>,
-    pub chooser_file: Option<PathBuf>,
-}
-
 pub struct Editor {
     /// Current editing mode.
     pub mode: Mode,
@@ -1461,7 +1453,6 @@ pub struct Editor {
 
     pub config: Arc<dyn DynAccess<Config>>,
     pub auto_pairs: Option<AutoPairs>,
-    pub pending_terminal_command: Option<TerminalCommand>,
 
     pub idle_timer: Pin<Box<Sleep>>,
     redraw_timer: Pin<Box<Sleep>>,
@@ -1609,7 +1600,6 @@ impl Editor {
             last_cwd: None,
             config,
             auto_pairs,
-            pending_terminal_command: None,
             exit_code: 0,
             config_events: unbounded_channel(),
             needs_redraw: false,

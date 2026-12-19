@@ -139,8 +139,7 @@ chunk = true
 animate = true
 ```
 
-Press `<space>t` or `<space>T` to open `yazi` in the current file's directory.
-Helix suspends the UI, runs yazi, and opens any files you choose. The indent guide
+The indent guide
 options highlight the scope enclosing the cursor, draw chunk corners
 around it, and animate the highlight expanding outward from the cursor
 over 400 ms.

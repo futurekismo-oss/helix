@@ -541,8 +541,8 @@ impl MappableCommand {
         goto_prev_spellcheck, "Goto previous spelling mistake",
         fix_spellcheck, "Replace spelling mistake under cursor with its first correction",
         toggle_fold, "Fold or unfold at cursor",
-        sidebar_toggle, "Open yazi file picker",
-        sidebar_focus, "Open yazi file picker",
+        sidebar_toggle, "Sidebar removed (no-op)",
+        sidebar_focus, "Sidebar removed (no-op)",
         fold_all, "Fold all",
         unfold_all, "Unfold all",
         ast_search, "Search the workspace for a structural AST pattern",
@@ -6088,44 +6088,14 @@ fn fix_spellcheck(cx: &mut Context) {
         .set_status(format!("'{typo}' corrected to '{correction}'"));
 }
 
-fn yazi_open(cx: &mut Context) {
-    let cwd = helix_stdx::env::current_working_dir();
-    let (_, doc) = current!(cx.editor);
-    let current_path = doc.path().map(|p| p.to_path_buf());
-    let dir = current_path
-        .as_ref()
-        .and_then(|p| p.parent().map(|p| p.to_path_buf()))
-        .unwrap_or_else(|| cwd);
-
-    let chooser = std::env::temp_dir().join(format!(
-        "helix-yazi-chooser-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis()
-    ));
-    let mut args = Vec::new();
-    if let Some(path) = current_path.as_ref() {
-        args.push(path.display().to_string());
-    }
-    args.push("--chooser-file".to_string());
-    args.push(chooser.display().to_string());
-
-    cx.editor.pending_terminal_command = Some(helix_view::editor::TerminalCommand {
-        program: "yazi".to_string(),
-        args,
-        cwd: Some(dir),
-        chooser_file: Some(chooser),
-    });
-}
-
 fn sidebar_toggle(cx: &mut Context) {
-    yazi_open(cx);
+    cx.editor
+        .set_status("Sidebar has been removed");
 }
 
 fn sidebar_focus(cx: &mut Context) {
-    yazi_open(cx);
+    cx.editor
+        .set_status("Sidebar has been removed");
 }
 
 fn toggle_fold(cx: &mut Context) {

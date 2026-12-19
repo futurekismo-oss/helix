@@ -345,17 +345,10 @@ impl Application {
                     if !self.handle_terminal_events(event).await {
                         return false;
                     }
-                    if self.editor.pending_terminal_command.is_some() {
-                        self.run_pending_terminal_command();
-                        self.render().await;
-                    }
                 }
                 Some(callback) = self.jobs.callbacks.recv() => {
                     if let Some(job) = self.jobs.handle_callback(&mut self.editor, &mut self.compositor, Ok(Some(callback))) {
                         self.jobs.add(job);
-                    }
-                    if self.editor.pending_terminal_command.is_some() {
-                        self.run_pending_terminal_command();
                     }
                     self.render().await;
                 }
@@ -1410,68 +1403,6 @@ impl Application {
             .show_cursor(CursorKind::Block)
             .ok();
         self.terminal.restore()
-    }
-
-    fn run_pending_terminal_command(&mut self) {
-        let Some(cmd) = self.editor.pending_terminal_command.take() else {
-            return;
-        };
-
-        if let Err(err) = self.restore_term() {
-            self.editor
-                .set_error(format!("Failed to restore terminal: {err}"));
-            return;
-        }
-
-        let status = {
-            let mut command = std::process::Command::new(&cmd.program);
-            command.args(&cmd.args);
-            if let Some(cwd) = &cmd.cwd {
-                command.current_dir(cwd);
-            }
-            command.status()
-        };
-
-        if let Err(err) = self.terminal.claim() {
-            self.editor
-                .set_error(format!("Failed to reclaim terminal: {err}"));
-        }
-        self.editor.needs_redraw = true;
-
-        match status {
-            Ok(status) if !status.success() => {
-                log::debug!("interactive terminal command exited with {status}");
-            }
-            Err(err) => {
-                self.editor
-                    .set_error(format!("Failed to run {}: {err}", cmd.program));
-                return;
-            }
-            _ => {}
-        }
-
-        if let Some(chooser_file) = cmd.chooser_file {
-            match std::fs::read_to_string(&chooser_file) {
-                Ok(contents) => {
-                    for line in contents.lines().map(str::trim).filter(|l| !l.is_empty()) {
-                        let path = std::path::PathBuf::from(line);
-                        match self.editor.open(&path, helix_view::editor::Action::Replace) {
-                            Ok(_) => {}
-                            Err(err) => {
-                                self.editor.set_error(err.to_string());
-                            }
-                        }
-                    }
-                }
-                Err(err) => {
-                    log::debug!(
-                        "could not read chooser file {}: {err}",
-                        chooser_file.display()
-                    );
-                }
-            }
-            let _ = std::fs::remove_file(&chooser_file);
-        }
     }
 
     #[cfg(all(not(feature = "integration"), not(windows)))]
