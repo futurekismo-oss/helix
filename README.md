@@ -234,3 +234,14 @@ Discuss the project on the community [Matrix Space](https://matrix.to/#/#helix-c
 # Credits
 
 Thanks to [@jakenvac](https://github.com/jakenvac) for designing the logo!
+
+The modern UI look in this fork was designed from
+[Mestane's Neovim config](https://github.com/Mestane/nvim). The dark Catppuccin palette, the
+lualine-style powerline statusline, the incline-style per-window label,
+the dropbar-style path hint, and folke's snacks.nvim indent scope, chunk,
+and animation all come from that config. Only the look was copied. The
+behavior stays Helix.
+
+Most of the fork-specific UI work was vibe-coded with an AI coding agent(opencode),
+one commit at a time, in this repository. Credit for the underlying
+editor still belongs to the upstream Helix project and its contributors as well as the [NSPC911's helix fork](https://github.com/NSPC911-forks/helix)
