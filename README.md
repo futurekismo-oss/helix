@@ -111,20 +111,44 @@ theme, since hover popups re-render on every frame.
 
 ## Modern UI
 
-Set `editor.modern-ui` to `true`, or run `:toggle modern-ui`, to switch from
-the classic UI to a framed layout with a top bar. The top bar puts mode and
-project chips on the left, with a branch chip when a branch is available.
-The active buffer sits in the center with the other open buffers as smaller
-tabs next to it. The file type and the current local date and time sit on
-the right, with a diagnostic count added when the buffer has diagnostics.
-A tab shows a diagnostic count when its buffer has diagnostics. A modified
-buffer without diagnostics shows `[+]` instead. The mode chip in the
-statusline becomes a colored block, the statusline separator becomes `/`, and
-popups, menus, pickers, and info boxes get
-rounded borders. The frame color comes from the `ui.modern-frame` theme
-scope and falls back to `ui.window`. Enabling this reserves a one-cell
-margin, so the text area shrinks by one cell on each side. The top bar also
-replaces the classic bufferline list while it is on.
+Set `editor.modern-ui` to `true`, or run `:toggle modern-ui`, to switch to a
+framed layout with a one-cell margin and rounded borders around popups,
+menus, pickers, and info boxes. The frame color comes from the
+`ui.modern-frame` theme scope and falls back to `ui.window`. Enabling this
+reserves a one-cell margin, so the text area shrinks by one cell on each
+side. The statusline sits directly above the frame bottom border.
+
+The statusline renders as powerline segments. The mode, file name, and
+file type become solid colored chips with slanted separators between
+segments. Center segments join the left chip cluster instead of floating
+in the middle of the bar. A small label in the top right of each view
+shows the file icon, name, and diagnostic counts, dimmed when the view is
+inactive, and a muted path breadcrumb sits in the top left. When the
+bufferline is visible, its row shows a top bar with mode, project, and
+branch chips on the left, the active buffer in the center with other open
+buffers next to it, and the file type with its diagnostic count and the
+current date and time on the right.
+
+Two related options complete the look:
+
+```toml
+[editor]
+sidebar = true
+
+[editor.indent-guides]
+render = true
+scope = true
+chunk = true
+animate = true
+```
+
+The sidebar is a file tree on the left. Toggle it with `<space>t` or
+`:sidebar-toggle` and focus it with `<space>T` or a click. While focused,
+`j` and `k` move, `Enter` opens or expands, `a` and `A` create a file or
+folder, `r` renames, and `d` deletes after confirmation. The indent guide
+options highlight the scope enclosing the cursor, draw chunk corners
+around it, and animate the highlight expanding outward from the cursor
+over 400 ms.
 
 ## Performance and build settings
 
