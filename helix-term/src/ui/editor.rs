@@ -2177,8 +2177,16 @@ impl EditorView {
 
                     let (view, doc) = current!(cxt.editor);
 
-                    if let Some(char_idx) =
-                        view.pos_at_visual_coords(doc, coords.row as u16, coords.col as u16, true)
+                    // Gutter coordinates are relative to the view area,
+                    // while text coordinates are relative to the inner
+                    // area. With sticky scroll pinned lines the two
+                    // differ by the sticky line count, which previously
+                    // made fold clicks toggle the wrong line (or nothing).
+                    let inner = view.inner_area(doc);
+                    let text_row = row.checked_sub(inner.y);
+                    if let Some(char_idx) = text_row
+                        .filter(|r| *r < inner.height)
+                        .and_then(|r| view.pos_at_visual_coords(doc, r, 0, true))
                     {
                         let line = doc.text().char_to_line(char_idx);
                         let path = doc.path().map(ToOwned::to_owned);
