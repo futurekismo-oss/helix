@@ -64,6 +64,18 @@ pub const DEFAULT_LANGUAGE_NAME: &str = "text";
 
 pub const SCRATCH_BUFFER_NAME: &str = "[scratch]";
 
+/// The indent scope enclosing the cursor in a view, used for indent
+/// guide scope and chunk rendering. Body lines are
+/// `start_line + 1 .. end_line`. `indent_level` is the guide column
+/// index of the scope, counted in indent widths from the view edge.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub struct IndentScope {
+    pub start_line: usize,
+    pub end_line: usize,
+    pub indent_level: usize,
+    pub cursor_line: usize,
+}
+
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum Mode {
     Normal = 0,
@@ -2638,6 +2650,128 @@ impl Document {
         let keep_from = lines.len().saturating_sub(3);
         lines.drain(..keep_from);
         lines
+    }
+
+    fn line_indent_col(text: helix_core::RopeSlice, line: usize, tab_width: usize) -> (usize, bool) {
+        let mut col = 0usize;
+        for ch in text.line(line).chars() {
+            match ch {
+                ' ' => col += 1,
+                '\t' => col += tab_width - (col % tab_width.max(1)),
+                '\r' | '\n' => break,
+                _ => return (col, false),
+            }
+        }
+        (col, true)
+    }
+
+    /// The indent scope enclosing the cursor in a view. Prefers the
+    /// smallest enclosing syntax node that spans multiple lines with a
+    /// more indented body. Falls back to the indentation block around
+    /// the cursor when there is no syntax tree or no such node.
+    pub fn indent_scope(&self, view_id: ViewId) -> Option<IndentScope> {
+        let text = self.text.slice(..);
+        let cursor = self
+            .selection(view_id)
+            .primary()
+            .cursor(text)
+            .min(text.len_chars());
+        let cursor_line = text.char_to_line(cursor);
+        let tab_width = self.tab_width();
+        let indent_width = self
+            .indent_style
+            .indent_width(tab_width)
+            .max(1);
+        let indent_width = indent_width as usize;
+
+        if let Some(syntax) = self.syntax.as_ref() {
+            let byte = text.char_to_byte(cursor) as u32;
+            if let Some(mut node) = syntax.named_descendant_for_byte_range(byte, byte) {
+                while let Some(parent) = node.parent() {
+                    node = parent;
+                    if !node.is_named() {
+                        continue;
+                    }
+                    let start_char = text.byte_to_char(node.start_byte() as usize);
+                    let start_line = text.char_to_line(start_char);
+                    let end_char = text.byte_to_char(node.end_byte() as usize);
+                    let end_line =
+                        text.char_to_line(end_char.saturating_sub(1).max(start_char));
+                    if end_line < start_line + 2
+                        || cursor_line < start_line
+                        || cursor_line >= end_line
+                    {
+                        continue;
+                    }
+                    let start_col = Self::line_indent_col(text, start_line, tab_width).0;
+                    let mut body_col = None;
+                    for line in start_line + 1..end_line {
+                        let (col, blank) = Self::line_indent_col(text, line, tab_width);
+                        if !blank {
+                            body_col = Some(col);
+                            break;
+                        }
+                    }
+                    let Some(body_col) = body_col else {
+                        continue;
+                    };
+                    if body_col <= start_col {
+                        continue;
+                    }
+                    return Some(IndentScope {
+                        start_line,
+                        end_line,
+                        indent_level: (body_col / indent_width).saturating_sub(1),
+                        cursor_line,
+                    });
+                }
+            }
+        }
+
+        // Indentation fallback: the block of lines indented more than
+        // the opener line above the cursor.
+        let (_, cursor_blank) = Self::line_indent_col(text, cursor_line, tab_width);
+        let mut target = Self::line_indent_col(text, cursor_line, tab_width).0;
+        if cursor_blank {
+            target = 0;
+            for line in (0..cursor_line).rev() {
+                let (col, blank) = Self::line_indent_col(text, line, tab_width);
+                if !blank {
+                    target = col;
+                    break;
+                }
+            }
+        }
+        if target == 0 {
+            return None;
+        }
+        let mut opener = None;
+        for line in (0..cursor_line).rev() {
+            let (col, blank) = Self::line_indent_col(text, line, tab_width);
+            if !blank && col < target {
+                opener = Some((line, col));
+                break;
+            }
+        }
+        let (start_line, opener_col) = opener?;
+        let len_lines = text.len_lines();
+        let mut end_line = len_lines;
+        for line in cursor_line + 1..len_lines {
+            let (col, blank) = Self::line_indent_col(text, line, tab_width);
+            if !blank && col <= opener_col {
+                end_line = line;
+                break;
+            }
+        }
+        if end_line < start_line + 2 {
+            return None;
+        }
+        Some(IndentScope {
+            start_line,
+            end_line,
+            indent_level: opener_col / indent_width,
+            cursor_line,
+        })
     }
 
     /// Enable or disable spellchecking for this document, recomputing or

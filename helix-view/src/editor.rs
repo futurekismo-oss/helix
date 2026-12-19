@@ -1206,6 +1206,12 @@ pub struct IndentGuidesConfig {
     pub character: char,
     pub skip_levels: u8,
     pub rainbow: bool,
+    /// Highlight the indent guide of the scope enclosing the cursor.
+    pub scope: bool,
+    /// Draw chunk corners around the scope enclosing the cursor.
+    pub chunk: bool,
+    /// Animate the scope highlight expanding from the cursor.
+    pub animate: bool,
 }
 
 impl Default for IndentGuidesConfig {
@@ -1215,6 +1221,9 @@ impl Default for IndentGuidesConfig {
             render: false,
             character: '│',
             rainbow: false,
+            scope: false,
+            chunk: false,
+            animate: false,
         }
     }
 }
