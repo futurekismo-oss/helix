@@ -2735,15 +2735,22 @@ impl Component for EditorView {
 
         let use_bufferline = is_bufferline_visible(cx.editor);
 
-        // -1 for commandline and -1 for bufferline
-        let mut editor_area = area.clip_bottom(1);
+        // The modern UI reserves a one cell margin around the editor area
+        // for a rounded frame, so the frame never overwrites text. It
+        // also keeps the statusline directly above the frame bottom
+        // border instead of reserving a separate commandline row below
+        // it. The prompt row then overlays the border row while active.
+        let modern_ui = config.modern_ui && area.width > 4 && area.height > 4;
+        let mut editor_area = if modern_ui {
+            area
+        } else {
+            // -1 for commandline
+            area.clip_bottom(1)
+        };
         if use_bufferline {
             editor_area = editor_area.clip_top(1);
         }
 
-        // The modern UI reserves a one cell margin around the editor area
-        // for a rounded frame, so the frame never overwrites text.
-        let modern_ui = config.modern_ui && area.width > 4 && area.height > 4;
         if modern_ui {
             editor_area = editor_area.inner(Margin::all(1));
         }
@@ -2842,6 +2849,20 @@ impl Component for EditorView {
                 cx.editor.theme.get("ui.text")
             };
 
+            if modern_ui {
+                // The status message row is the frame bottom border row
+                // in modern mode. Clear it first so the text does not
+                // land on top of the border dashes.
+                surface.clear_with(
+                    Rect::new(
+                        area.x,
+                        area.y + area.height.saturating_sub(1),
+                        area.width,
+                        1,
+                    ),
+                    cx.editor.theme.get("ui.background"),
+                );
+            }
             surface.set_string(
                 area.x,
                 area.y + area.height.saturating_sub(1),
