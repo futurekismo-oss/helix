@@ -109,6 +109,26 @@ fn force_exit(cx: &mut compositor::Context, args: Args, event: PromptEvent) -> a
     quit(cx, Args::default(), event)
 }
 
+fn sidebar_toggle(
+    cx: &mut compositor::Context,
+    _args: Args,
+    event: PromptEvent,
+) -> anyhow::Result<()> {
+    if event != PromptEvent::Validate {
+        return Ok(());
+    }
+    let open = !cx.editor.config().sidebar;
+    let mut config = (*cx.editor.config()).clone();
+    config.sidebar = open;
+    cx.editor
+        .config_events
+        .0
+        .send(ConfigEvent::Update(Box::new(config)))?;
+    cx.editor
+        .set_status(if open { "Sidebar opened" } else { "Sidebar closed" });
+    Ok(())
+}
+
 fn quit(cx: &mut compositor::Context, _args: Args, event: PromptEvent) -> anyhow::Result<()> {
     log::debug!("quitting...");
 
@@ -3208,6 +3228,17 @@ pub const TYPABLE_COMMAND_LIST: &[TypableCommand] = &[
         aliases: &["q"],
         doc: "Close the current view.",
         fun: quit,
+        completer: CommandCompleter::none(),
+        signature: Signature {
+            positionals: (0, Some(0)),
+            ..Signature::DEFAULT
+        },
+    },
+    TypableCommand {
+        name: "sidebar-toggle",
+        aliases: &["sidebar"],
+        doc: "Toggle the file sidebar.",
+        fun: sidebar_toggle,
         completer: CommandCompleter::none(),
         signature: Signature {
             positionals: (0, Some(0)),

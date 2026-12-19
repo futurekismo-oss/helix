@@ -541,6 +541,8 @@ impl MappableCommand {
         goto_prev_spellcheck, "Goto previous spelling mistake",
         fix_spellcheck, "Replace spelling mistake under cursor with its first correction",
         toggle_fold, "Fold or unfold at cursor",
+        sidebar_toggle, "Toggle the file sidebar",
+        sidebar_focus, "Focus the file sidebar",
         fold_all, "Fold all",
         unfold_all, "Unfold all",
         ast_search, "Search the workspace for a structural AST pattern",
@@ -6084,6 +6086,46 @@ fn fix_spellcheck(cx: &mut Context) {
     doc.apply(&transaction, view.id);
     cx.editor
         .set_status(format!("'{typo}' corrected to '{correction}'"));
+}
+
+fn set_sidebar_config(cx: &mut compositor::Context, open: bool) {
+    let mut config = (*cx.editor.config()).clone();
+    config.sidebar = open;
+    let _ = cx
+        .editor
+        .config_events
+        .0
+        .send(helix_view::editor::ConfigEvent::Update(Box::new(config)));
+}
+
+fn sidebar_toggle(cx: &mut Context) {
+    cx.callback.push(Box::new(|compositor, cx| {
+        let open = !cx.editor.config().sidebar;
+        set_sidebar_config(cx, open);
+        if let Some(view) = compositor.find::<crate::ui::EditorView>() {
+            view.sidebar.visible_panel = open;
+            view.sidebar.focused = false;
+            if open {
+                view.sidebar.reload_preserving();
+            }
+        }
+        cx.editor
+            .set_status(if open { "Sidebar opened" } else { "Sidebar closed" });
+    }));
+}
+
+fn sidebar_focus(cx: &mut Context) {
+    cx.callback.push(Box::new(|compositor, cx| {
+        if !cx.editor.config().sidebar {
+            set_sidebar_config(cx, true);
+        }
+        if let Some(view) = compositor.find::<crate::ui::EditorView>() {
+            view.sidebar.visible_panel = true;
+            view.sidebar.focused = true;
+            view.sidebar.reload_preserving();
+        }
+        cx.editor.set_status("Sidebar focused");
+    }));
 }
 
 fn toggle_fold(cx: &mut Context) {

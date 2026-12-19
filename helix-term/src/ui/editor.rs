@@ -2097,6 +2097,76 @@ impl EditorView {
         self.pseudo_pending.clear();
     }
 
+    /// Handle a key while the sidebar has focus. Returns true when the
+    /// key was consumed by the sidebar.
+    fn handle_sidebar_key(&mut self, cx: &mut commands::Context, key: KeyEvent) -> bool {
+        use super::sidebar::PromptKind;
+
+        if self.sidebar.prompt_active() {
+            let is_delete = matches!(self.sidebar.prompt, PromptKind::Delete { .. });
+            match key.code {
+                KeyCode::Esc => self.sidebar.cancel_prompt(),
+                KeyCode::Enter => {
+                    if let Some(msg) = self.sidebar.submit_prompt() {
+                        cx.editor.set_status(msg);
+                    }
+                }
+                KeyCode::Char('y' | 'Y') if is_delete => {
+                    if let Some(msg) = self.sidebar.submit_prompt() {
+                        cx.editor.set_status(msg);
+                    }
+                }
+                KeyCode::Char('n' | 'N' | 'q') if is_delete => self.sidebar.cancel_prompt(),
+                KeyCode::Backspace if !is_delete => {
+                    self.sidebar.input.pop();
+                }
+                KeyCode::Char(ch) if !is_delete && !key.modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.sidebar.input.push(ch);
+                }
+                _ => {}
+            }
+            return true;
+        }
+
+        if key.modifiers.contains(KeyModifiers::CONTROL) {
+            match key.code {
+                KeyCode::Char('d') => self.sidebar.page_down(),
+                KeyCode::Char('u') => self.sidebar.page_up(),
+                _ => {}
+            }
+            return true;
+        }
+
+        match key.code {
+            KeyCode::Char('j') | KeyCode::Down => self.sidebar.move_down(),
+            KeyCode::Char('k') | KeyCode::Up => self.sidebar.move_up(),
+            KeyCode::Char('g') => self.sidebar.goto_top(),
+            KeyCode::Char('G') => self.sidebar.goto_bottom(),
+            KeyCode::Char('J') => self.sidebar.page_down(),
+            KeyCode::Char('K') => self.sidebar.page_up(),
+            KeyCode::PageDown => self.sidebar.page_down(),
+            KeyCode::PageUp => self.sidebar.page_up(),
+            KeyCode::Char('l') | KeyCode::Right | KeyCode::Enter => {
+                self.sidebar.activate_selected(cx.editor);
+            }
+            KeyCode::Char('h') | KeyCode::Left => self.sidebar.collapse_or_parent(),
+            KeyCode::Char('a') => self.sidebar.start_create_file(),
+            KeyCode::Char('A') => self.sidebar.start_create_dir(),
+            KeyCode::Char('r') => self.sidebar.start_rename(),
+            KeyCode::Char('d') => self.sidebar.start_delete(),
+            KeyCode::Char('R') => {
+                self.sidebar.reload_preserving();
+                self.sidebar.message = Some(("Refreshed".to_string(), false));
+                cx.editor.set_status("Refreshed");
+            }
+            KeyCode::Char('q') | KeyCode::Esc => {
+                self.sidebar.focused = false;
+            }
+            _ => {}
+        }
+        true
+    }
+
     fn handle_mouse_event(
         &mut self,
         event: &MouseEvent,
@@ -2136,6 +2206,20 @@ impl EditorView {
 
         match kind {
             MouseEventKind::Down(MouseButton::Left) => {
+                // Sidebar clicks select, expand, or open entries and
+                // take focus. Clicks in the editor return focus to it.
+                if self.sidebar.is_open() && column < self.sidebar.width {
+                    self.sidebar.focused = true;
+                    if row >= 1 {
+                        if let Some(pos) = self.sidebar.index_at_row(row) {
+                            self.sidebar.select_index(pos);
+                            self.sidebar.activate_selected(cxt.editor);
+                        }
+                    }
+                    return EventResult::Consumed(None);
+                }
+                self.sidebar.focused = false;
+
                 let editor = &mut cxt.editor;
 
                 if is_bufferline_visible(editor) && row == 0 {
@@ -2247,6 +2331,16 @@ impl EditorView {
                     MouseEventKind::ScrollDown => Direction::Forward,
                     _ => unreachable!(),
                 };
+
+                if self.sidebar.is_open() && column < self.sidebar.width {
+                    self.sidebar.focused = true;
+                    let delta = config.scroll_lines.unsigned_abs();
+                    match direction {
+                        Direction::Forward => self.sidebar.move_selection(delta as isize),
+                        Direction::Backward => self.sidebar.move_selection(-(delta as isize)),
+                    }
+                    return EventResult::Consumed(None);
+                }
 
                 match pos_and_view(cxt.editor, row, column, false) {
                     Some((_, view_id)) => cxt.editor.tree.focus = view_id,
@@ -2423,6 +2517,13 @@ impl Component for EditorView {
                 // clear status
                 cx.editor.status_msg = None;
 
+                if self.sidebar.focused
+                    && self.sidebar.is_open()
+                    && self.handle_sidebar_key(&mut cx, key)
+                {
+                    return EventResult::Consumed(None);
+                }
+
                 let mode = cx.editor.mode();
 
                 if !self.on_next_key(OnKeyCallbackKind::PseudoPending, &mut cx, key) {
@@ -2551,10 +2652,27 @@ impl Component for EditorView {
         let config = cx.editor.config();
 
         let mut area = area;
-        if config.sidebar {
-            if !self.sidebar.is_open() {
-                self.sidebar.visible_panel = true;
+        // Visibility follows `editor.sidebar`, but only reacts to
+        // changes in it so a focus set by a command in the same frame
+        // the config update lands is not lost.
+        let open_cfg = config.sidebar;
+        let should_open = match self.sidebar.config_open {
+            None => {
+                self.sidebar.config_open = Some(open_cfg);
+                self.sidebar.visible_panel = open_cfg;
+                open_cfg
             }
+            Some(prev) if prev != open_cfg => {
+                self.sidebar.config_open = Some(open_cfg);
+                self.sidebar.visible_panel = open_cfg;
+                if !open_cfg {
+                    self.sidebar.focused = false;
+                }
+                open_cfg
+            }
+            Some(_) => self.sidebar.visible_panel,
+        };
+        if should_open {
             let root = helix_loader::find_workspace().0;
             if self.sidebar.root != root {
                 self.sidebar.set_root(root);
@@ -2565,7 +2683,7 @@ impl Component for EditorView {
             sidebar.render(sidebar_area, surface, cx.editor);
             area = Rect::new(area.x + width, area.y, area.width.saturating_sub(width), area.height);
         } else {
-            self.sidebar.visible_panel = false;
+            self.sidebar.focused = false;
         }
 
         let use_bufferline = is_bufferline_visible(cx.editor);
