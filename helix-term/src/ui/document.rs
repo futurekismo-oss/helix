@@ -9,12 +9,12 @@ use helix_core::{visual_offset_from_block, Position, RopeSlice};
 use helix_stdx::rope::RopeSliceExt;
 use helix_stdx::stack_format;
 use helix_stdx::string::StackString;
+use helix_view::document::IndentScope;
 use helix_view::editor::{WhitespaceConfig, WhitespaceRenderValue};
 use helix_view::graphics::Rect;
+use helix_view::graphics::UnderlineStyle;
 use helix_view::icons::ICONS;
 use helix_view::theme::Style;
-use helix_view::document::IndentScope;
-use helix_view::graphics::UnderlineStyle;
 use helix_view::view::ViewPosition;
 use helix_view::{Document, Theme};
 use tui::buffer::Buffer as Surface;
@@ -128,7 +128,11 @@ pub fn render_text(
             // in that case we don't need to draw indent guides/virtual text
             if last_line_pos.doc_line != usize::MAX {
                 // draw indent guides for the last line
-                renderer.draw_indent_guides(last_line_indent_level, last_line_pos.visual_line, last_line_pos.doc_line);
+                renderer.draw_indent_guides(
+                    last_line_indent_level,
+                    last_line_pos.visual_line,
+                    last_line_pos.doc_line,
+                );
                 is_in_indent_area = true;
                 decorations.render_virtual_lines(renderer, last_line_pos, last_line_end)
             }
@@ -177,7 +181,11 @@ pub fn render_text(
         last_line_end = grapheme.visual_pos.col + grapheme_width;
     }
 
-    renderer.draw_indent_guides(last_line_indent_level, last_line_pos.visual_line, last_line_pos.doc_line);
+    renderer.draw_indent_guides(
+        last_line_indent_level,
+        last_line_pos.visual_line,
+        last_line_pos.doc_line,
+    );
     decorations.render_virtual_lines(renderer, last_line_pos, last_line_end)
 }
 
@@ -299,6 +307,11 @@ impl<'a> TextRenderer<'a> {
         );
 
         let indent_width = doc.indent_style.indent_width(tab_width) as u16;
+        let language = doc
+            .language_name()
+            .unwrap_or(helix_view::document::DEFAULT_LANGUAGE_NAME);
+        let guides_enabled =
+            config.indent_guides.render && language != "markdown" && language != "text";
 
         TextRenderer {
             surface,
@@ -318,7 +331,7 @@ impl<'a> TextRenderer<'a> {
                 + config.indent_guides.skip_levels as usize,
             indent_guide_style,
             text_style,
-            draw_indent_guides: config.indent_guides.render,
+            draw_indent_guides: guides_enabled,
             viewport,
             offset,
             indent_scope: None,
@@ -489,8 +502,12 @@ impl<'a> TextRenderer<'a> {
             if self.scope_progress >= 1.0 {
                 return true;
             }
-            let max_dist = (scope.cursor_line.saturating_sub(scope.start_line + 1))
-                .max(scope.end_line.saturating_sub(1).saturating_sub(scope.cursor_line));
+            let max_dist = (scope.cursor_line.saturating_sub(scope.start_line + 1)).max(
+                scope
+                    .end_line
+                    .saturating_sub(1)
+                    .saturating_sub(scope.cursor_line),
+            );
             if max_dist == 0 {
                 return true;
             }
@@ -509,16 +526,13 @@ impl<'a> TextRenderer<'a> {
                 None
             }
         });
-        let in_body = scope.is_some_and(|scope| {
-            doc_line > scope.start_line && doc_line < scope.end_line
-        });
+        let in_body =
+            scope.is_some_and(|scope| doc_line > scope.start_line && doc_line < scope.end_line);
         let scope_visible = in_body && scope.is_some_and(|_| revealed(doc_line));
-        let chunk_active = scope_visible
-            && self.indent_chunk_enabled
-            && scope_x.is_some_and(|x| x < text_x);
-        let scope_active = scope_visible
-            && self.indent_scope_enabled
-            && scope_x.is_some_and(|x| x < text_x);
+        let chunk_active =
+            scope_visible && self.indent_chunk_enabled && scope_x.is_some_and(|x| x < text_x);
+        let scope_active =
+            scope_visible && self.indent_scope_enabled && scope_x.is_some_and(|x| x < text_x);
 
         for i in self.starting_indent..end_indent {
             let x = self.viewport.x + (i as u16 * self.indent_width) - self.offset.col as u16;
@@ -550,12 +564,8 @@ impl<'a> TextRenderer<'a> {
             } else {
                 (self.indent_guide_char, self.indent_guide_style)
             };
-            self.surface.set_string(
-                x,
-                y,
-                &stack_format!("{}", glyph),
-                indent_guide_style,
-            );
+            self.surface
+                .set_string(x, y, &stack_format!("{}", glyph), indent_guide_style);
         }
 
         let y = self.viewport.y + row;
@@ -568,7 +578,8 @@ impl<'a> TextRenderer<'a> {
                 } else {
                     "\u{2500}"
                 };
-                self.surface.set_string(x, y, glyph, self.indent_chunk_style);
+                self.surface
+                    .set_string(x, y, glyph, self.indent_chunk_style);
             }
         }
 
