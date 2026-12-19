@@ -214,7 +214,7 @@ impl EditorView {
 
         let empty_line = || (Spans::from(""), Left);
 
-        let raw_help_lines: [(Spans, AlignLine); 12] = [
+        let raw_help_lines: [(Spans, AlignLine); 11] = [
             (
                 vec![
                     Span::raw("helix "),
@@ -237,15 +237,6 @@ impl EditorView {
                 Center,
             ),
             empty_line(),
-            (
-                vec![
-                    Span::raw(""),
-                    Span::styled(":config-open", theme.get("markup.raw")),
-                    Span::raw(" │ open config"),
-                ]
-                .into(),
-                Left,
-            ),
             (
                 vec![
                     Span::raw(""),
