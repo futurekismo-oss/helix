@@ -889,6 +889,9 @@ pub enum StatusLineElement {
     /// The total line numbers of the current file
     TotalLineNumbers,
 
+    /// The current line number out of the total line numbers
+    LineNumbers,
+
     /// A single space
     Spacer,
 
@@ -929,6 +932,7 @@ impl Display for StatusLineElement {
             Separator => "separator",
             PositionPercentage => "position-percentage",
             TotalLineNumbers => "total-line-numbers",
+            LineNumbers => "line-numbers",
             Spacer => "spacer",
             VersionControl => "version-control",
             Register => "register",

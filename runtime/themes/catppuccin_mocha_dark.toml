@@ -12,6 +12,7 @@ inherits = "catppuccin_mocha"
 "ui.statusline.select" = { fg = "base", bg = "mauve", modifiers = ["bold"] }
 "ui.statusline.file-name" = { fg = "text" }
 "ui.statusline.file-type" = { fg = "sapphire" }
+"ui.statusline.line-numbers" = { fg = "lavender" }
 "ui.bufferline.background" = { bg = "crust" }
 "ui.popup" = { fg = "text", bg = "mantle" }
 "ui.help" = { fg = "overlay2", bg = "mantle" }

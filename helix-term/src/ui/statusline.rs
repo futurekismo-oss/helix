@@ -220,6 +220,7 @@ fn render_modern<'a>(
             StatusLineElementID::FileName
                 | StatusLineElementID::FileBaseName
                 | StatusLineElementID::FileAbsolutePath
+                | StatusLineElementID::LineNumbers
         ) {
             ensure_chip_bg(&mut group, bar_bg);
         }
@@ -255,6 +256,7 @@ fn render_modern<'a>(
         if matches!(
             element_id,
             StatusLineElementID::FileType
+                | StatusLineElementID::LineNumbers
                 | StatusLineElementID::FileName
                 | StatusLineElementID::FileBaseName
                 | StatusLineElementID::FileAbsolutePath
@@ -349,6 +351,7 @@ where
         helix_view::editor::StatusLineElement::Position => render_position,
         helix_view::editor::StatusLineElement::PositionPercentage => render_position_percentage,
         helix_view::editor::StatusLineElement::TotalLineNumbers => render_total_line_numbers,
+        helix_view::editor::StatusLineElement::LineNumbers => render_line_numbers,
         helix_view::editor::StatusLineElement::Separator => render_separator,
         helix_view::editor::StatusLineElement::Spacer => render_spacer,
         helix_view::editor::StatusLineElement::VersionControl => render_version_control,
@@ -686,6 +689,15 @@ where
     let total_line_numbers = context.doc.text().len_lines();
 
     write(context, format!(" {} ", total_line_numbers).into());
+}
+
+fn render_line_numbers<'a, F>(context: &mut RenderContext<'a>, write: F)
+where
+    F: Fn(&mut RenderContext<'a>, Span<'a>) + Copy,
+{
+    let position = get_position(context);
+    let total = context.doc.text().len_lines();
+    write(context, format!(" {}/{} ", position.row + 1, total).into());
 }
 
 fn render_position_percentage<'a, F>(context: &mut RenderContext<'a>, write: F)
