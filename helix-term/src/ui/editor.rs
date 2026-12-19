@@ -240,17 +240,17 @@ impl EditorView {
             (
                 vec![
                     Span::raw(""),
-                    Span::styled(":scooter", theme.get("markup.raw")),
-                    Span::raw(" │ start scooter"),
+                    Span::styled(":config-open", theme.get("markup.raw")),
+                    Span::raw(" │ open config"),
                 ]
                 .into(),
                 Left,
             ),
             (
                 vec![
-                    Span::raw("     "),
-                    Span::styled("wai", theme.get("markup.raw")),
-                    Span::raw(" │ start opencode"),
+                    Span::raw(""),
+                    Span::styled("<space>T", theme.get("markup.raw")),
+                    Span::raw(" │ open sidebar"),
                 ]
                 .into(),
                 Left,
