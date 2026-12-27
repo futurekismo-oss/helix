@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "colibri";
             const default_dark_theme = "colibri";
-            window.path_to_searchindex_js = "searchindex-0760f125.js";
+            window.path_to_searchindex_js = "searchindex-b2dc9592.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c2fa7ea4.js"></script>
@@ -1831,6 +1831,7 @@ space.B = ":echo %sh{git blame -L %{cursor_line},+1 %{buffer_name}}"
 <tr><td><code>toggle_line_comments</code></td><td>Line comment/uncomment selections</td><td>normal: <code>&lt;space&gt;&lt;A-c&gt;</code>, select: <code>&lt;space&gt;&lt;A-c&gt;</code></td></tr>
 <tr><td><code>toggle_block_comments</code></td><td>Block comment/uncomment selections</td><td>normal: <code>&lt;space&gt;C</code>, select: <code>&lt;space&gt;C</code></td></tr>
 <tr><td><code>toggle_spellcheck</code></td><td>Toggle spellcheck for the current buffer</td><td>normal: <code>&lt;C-,&gt;</code>, select: <code>&lt;C-,&gt;</code>, insert: <code>&lt;C-,&gt;</code></td></tr>
+<tr><td><code>vista_toggle</code></td><td>Toggle markdown rendering for the current buffer</td><td></td></tr>
 <tr><td><code>goto_next_spellcheck</code></td><td>Goto next spelling mistake</td><td>normal: <code>]s</code>, select: <code>]s</code></td></tr>
 <tr><td><code>goto_prev_spellcheck</code></td><td>Goto previous spelling mistake</td><td>normal: <code>[s</code>, select: <code>[s</code></td></tr>
 <tr><td><code>fix_spellcheck</code></td><td>Replace spelling mistake under cursor with its first correction</td><td></td></tr>
@@ -2806,6 +2807,7 @@ Its settings will be merged with the configuration directory and the built-in co
 <tr><td><code>welcome-screen</code></td><td>Whether to enable the welcome screen</td><td><code>true</code></td></tr>
 <tr><td><code>rainbow-brackets</code></td><td>Whether to render rainbow colors for matching brackets. Requires tree-sitter <code>rainbows.scm</code> queries for the language.</td><td><code>false</code></td></tr>
 <tr><td><code>spellcheck</code></td><td>Enable spellchecking with the built-in <a href="https://github.com/crate-ci/typos"><code>typos</code></a> dictionary, compiled into the editor. Only known misspellings are flagged, unknown words are left alone. New buffers start with spellchecking on when this is <code>true</code>; spellchecking for the current buffer can be toggled at any time with <code>Ctrl-,</code> (<code>toggle_spellcheck</code>) or <code>:toggle spellcheck</code>. Jump between mistakes with <code>]s</code> and <code>[s</code> and apply the first correction with <code>fix_spellcheck</code>.</td><td><code>false</code></td></tr>
+<tr><td><code>markdown-render</code></td><td>Render markdown with icons and colored bars drawn over the raw text: <code>@</code> heading icons with a full width bar, bullet and task list icons by nesting depth, `</td><td><code> blockquote bars, GitHub style callouts (</code>&gt; [!NOTE]<code>and similar) with an icon and title, inline code without backticks, a language label and background on fenced code blocks, and aligned pipe tables. The buffer text is never modified. Lines touched by a selection cursor show the raw markdown so it stays editable. Can be toggled per buffer with</code>:vista-toggle<code>. Styling comes from the </code>markup<code>theme scopes, including</code>markup.heading.<n>.bar<code>and</code>markup.raw.block.bar` for the bar backgrounds.</n></td></tr>
 <tr><td><code>modern-ui</code></td><td>Use the modern UI styling instead of the classic UI. Draws a rounded frame around the editor (colored by the <code>ui.modern-frame</code> theme scope, falling back to <code>ui.window</code>), powerline-style statusline segments with slanted separators and solid mode, file name and file type chips, a per-window file label, and rounded borders around popups, menus, pickers and info boxes. Spaces for the frame are reserved, so enabling this shrinks the text area by one cell on each side. Can be toggled at runtime with <code>:toggle modern-ui</code>.</td><td><code>false</code></td></tr>
 <tr><td><code>sticky-scroll</code></td><td>Pin the enclosing syntax context lines, up to three, at the top of each view while scrolling. Requires tree-sitter syntax for the language. Can be toggled at runtime with <code>:toggle sticky-scroll</code>.</td><td><code>false</code></td></tr>
 <tr><td><code>sidebar</code></td><td>Legacy config key kept for compatibility. The sidebar panel has been removed.</td><td><code>false</code></td></tr>
@@ -3659,6 +3661,7 @@ See also <a href="https://github.com/helix-editor/helix/issues/2380">#2380</a></
 <ul>
 <li><code>marker</code></li>
 <li><code>1</code>, <code>2</code>, <code>3</code>, <code>4</code>, <code>5</code>, <code>6</code> - heading text for h1 through h6</li>
+<li><code>1.bar</code>, <code>2.bar</code>, <code>3.bar</code>, <code>4.bar</code>, <code>5.bar</code>, <code>6.bar</code> - full width heading bar backgrounds, used when <code>markdown-render</code> is enabled. The <code>bg</code> is used, or the <code>fg</code> when no <code>bg</code> is set.</li>
 </ul>
 </li>
 <li><code>list</code>
@@ -3679,9 +3682,20 @@ See also <a href="https://github.com/helix-editor/helix/issues/2380">#2380</a></
 <li><code>text</code> - URL and image descriptions in links</li>
 </ul>
 </li>
-<li><code>quote</code></li>
+<li><code>quote</code>
+<ul>
+<li><code>callout</code> - callout icon and title when <code>markdown-render</code> is enabled, with subscopes per callout kind such as <code>note</code>, <code>warning</code>, <code>tip</code>, <code>important</code>, <code>caution</code>, <code>danger</code> and <code>success</code></li>
+</ul>
+</li>
 <li><code>raw</code>
 <ul>
+<li><code>inline</code></li>
+<li><code>block</code>
+<ul>
+<li><code>label</code> - fenced code language label when <code>markdown-render</code> is enabled</li>
+<li><code>bar</code> - fenced code block background when <code>markdown-render</code> is enabled</li>
+</ul>
+</li>
 <li><code>inline</code></li>
 <li><code>block</code></li>
 </ul>
