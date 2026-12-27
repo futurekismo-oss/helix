@@ -537,6 +537,7 @@ impl MappableCommand {
         toggle_line_comments, "Line comment/uncomment selections",
         toggle_block_comments, "Block comment/uncomment selections",
         toggle_spellcheck, "Toggle spellcheck for the current buffer",
+        vista_toggle, "Toggle markdown rendering for the current buffer",
         goto_next_spellcheck, "Goto next spelling mistake",
         goto_prev_spellcheck, "Goto previous spelling mistake",
         fix_spellcheck, "Replace spelling mistake under cursor with its first correction",
@@ -6025,6 +6026,20 @@ fn toggle_block_comments(cx: &mut Context) {
             let block_comment_tokens = block_tokens.unwrap_or(default_block_tokens);
             comment::toggle_block_comments(doc, selection, block_comment_tokens)
         }
+    });
+}
+
+fn vista_toggle(cx: &mut Context) {
+    let enabled = {
+        let (_, doc) = current!(cx.editor);
+        let enabled = !doc.markdown_render_enabled();
+        doc.set_markdown_render_enabled(enabled);
+        enabled
+    };
+    cx.editor.set_status(if enabled {
+        "Markdown rendering enabled"
+    } else {
+        "Markdown rendering disabled"
     });
 }
 

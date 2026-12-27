@@ -675,6 +675,73 @@ impl View {
             }
         }
 
+        if doc.markdown_render_enabled() {
+            let spans = doc.markdown_spans();
+            if !spans.is_empty() {
+                let text = doc.text().slice(..);
+                let len = text.len_chars();
+                // Lines touched by a selection cursor render raw markdown
+                // so the concealed syntax stays editable there.
+                let mut revealed_lines: HashSet<usize> = HashSet::new();
+                for range in doc.selection(self.id).iter() {
+                    let lo = text.char_to_line(range.from().min(len));
+                    let hi = text.char_to_line(range.to().min(len));
+                    for line in lo..=hi {
+                        revealed_lines.insert(line);
+                    }
+                }
+                let folded = |range: &std::ops::Range<usize>| {
+                    doc.fold_ranges().iter().any(|fold| {
+                        self.folded_ranges.contains(&fold.start)
+                            && range.start < fold.end
+                            && range.end > fold.start
+                    })
+                };
+                let mut concealed: Vec<std::ops::Range<usize>> = Vec::new();
+                let mut annotations: Vec<(InlineAnnotation, Option<helix_core::syntax::Highlight>)> =
+                    Vec::new();
+                let mut sorted: Vec<_> = spans.conceals.iter().collect();
+                sorted.sort_by_key(|span| (span.range.start, span.range.end));
+                let mut last_end = 0usize;
+                for span in sorted {
+                    if span.range.start < last_end {
+                        continue;
+                    }
+                    let start_line = text.char_to_line(span.range.start.min(len));
+                    if revealed_lines.contains(&start_line) || folded(&span.range) {
+                        continue;
+                    }
+                    last_end = span.range.end;
+                    concealed.push(span.range.clone());
+                    if !span.replacement.is_empty() {
+                        let highlight = span
+                            .scope
+                            .and_then(|scope| theme.and_then(|t| t.find_highlight(scope)));
+                        annotations.push((
+                            InlineAnnotation::new(span.range.start, span.replacement.clone()),
+                            highlight,
+                        ));
+                    }
+                }
+                for pad in &spans.padding {
+                    let line = text.char_to_line(pad.char_idx.min(len));
+                    if revealed_lines.contains(&line) {
+                        continue;
+                    }
+                    annotations.push((
+                        InlineAnnotation::new(pad.char_idx, pad.text.clone()),
+                        None,
+                    ));
+                }
+                if !concealed.is_empty() {
+                    text_annotations.add_concealed_ranges(concealed);
+                }
+                if !annotations.is_empty() {
+                    text_annotations.add_owned_inline_annotations_with_highlights(annotations);
+                }
+            }
+        }
+
         // Add inline completion ghost text overlays
         let inline_completion_style =
             theme.and_then(|t| t.find_highlight("ui.virtual.inline-completion"));

@@ -1,6 +1,7 @@
 #[macro_use]
 pub mod macros;
 
+pub mod markdown_render;
 pub mod action;
 pub mod annotations;
 pub mod clipboard;
