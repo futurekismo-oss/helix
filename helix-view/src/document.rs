@@ -306,15 +306,6 @@ pub struct Document {
     /// Whether spellchecking results were mapped through recent edits
     /// instead of being recomputed. Refreshed on idle.
     spellcheck_dirty: bool,
-    /// Whether markdown rendering is enabled for this document. Seeded
-    /// from the editor config and toggled per buffer with `vista_toggle`.
-    markdown_render_enabled: bool,
-    /// Render-only markdown adornment spans for the current text.
-    /// Empty when disabled or the language is not markdown.
-    markdown_spans: crate::markdown_render::MarkdownRenderSpans,
-    /// Whether `markdown_spans` were mapped through recent edits
-    /// instead of being recomputed. Refreshed on idle.
-    markdown_dirty: bool,
     /// Memoized sticky-scroll lines, keyed by (view, anchor char, document
     /// version, syntax tree root node id).
     sticky_cache: Cell<Option<(ViewId, usize, i32, usize, std::rc::Rc<Vec<usize>>)>>,
@@ -862,7 +853,6 @@ impl Document {
         let (encoding, has_bom) = encoding_with_bom_info.unwrap_or((encoding::UTF_8, false));
         let line_ending = config.load().default_line_ending.into();
         let spellcheck_enabled = config.load().spellcheck;
-        let markdown_render_enabled = config.load().markdown_render;
         let changes = ChangeSet::new(text.slice(..));
         let old_state = None;
 
@@ -896,9 +886,6 @@ impl Document {
             fold_ranges: Vec::new(),
             fold_ranges_dirty: false,
             spellcheck_dirty: false,
-            markdown_render_enabled,
-            markdown_spans: crate::markdown_render::MarkdownRenderSpans::default(),
-            markdown_dirty: false,
             sticky_cache: Cell::new(None),
             version: 0,
             history: Cell::new(History::default()),
@@ -1574,7 +1561,6 @@ impl Document {
                 .ok()
         });
         self.update_fold_ranges();
-        self.refresh_markdown_render();
     }
 
     /// Set the programming language for the file if you know the language but don't have the
@@ -1807,28 +1793,6 @@ impl Document {
             self.spellcheck_typos
                 .retain(|typo| typo.range.start < typo.range.end);
             self.spellcheck_dirty = true;
-        }
-
-        if self.markdown_render_enabled {
-            // Map markdown adornment spans through the change and defer
-            // reparsing until idle, like fold ranges and spellcheck.
-            let len = self.text.len_chars();
-            let spans = &mut self.markdown_spans;
-            for span in &mut spans.conceals {
-                changes.update_positions(std::iter::once((&mut span.range.start, Assoc::After)));
-                changes.update_positions(std::iter::once((&mut span.range.end, Assoc::Before)));
-            }
-            spans.conceals.retain(|span| span.range.start < span.range.end);
-            for span in &mut spans.bars {
-                changes.update_positions(std::iter::once((&mut span.range.start, Assoc::After)));
-                changes.update_positions(std::iter::once((&mut span.range.end, Assoc::Before)));
-            }
-            spans.bars.retain(|span| span.range.start < span.range.end);
-            for pad in &mut spans.padding {
-                changes.update_positions(std::iter::once((&mut pad.char_idx, Assoc::After)));
-            }
-            spans.padding.retain(|pad| pad.char_idx <= len);
-            self.markdown_dirty = true;
         }
 
         // Update the inlay hint annotations' positions, helping ensure they are displayed in the proper place
@@ -2599,43 +2563,6 @@ impl Document {
         if self.spellcheck_dirty {
             self.refresh_spellcheck();
         }
-        if self.markdown_dirty {
-            self.refresh_markdown_render();
-        }
-    }
-
-    /// Whether markdown rendering is enabled for this document.
-    pub fn markdown_render_enabled(&self) -> bool {
-        self.markdown_render_enabled
-    }
-
-    /// Render-only markdown adornment spans. Empty unless markdown
-    /// rendering is enabled and the language is markdown.
-    pub fn markdown_spans(&self) -> &crate::markdown_render::MarkdownRenderSpans {
-        &self.markdown_spans
-    }
-
-    /// Enable or disable markdown rendering for this document,
-    /// recomputing or clearing the adornment spans.
-    pub fn set_markdown_render_enabled(&mut self, enabled: bool) {
-        self.markdown_render_enabled = enabled;
-        if enabled {
-            self.refresh_markdown_render();
-        } else {
-            self.markdown_spans = crate::markdown_render::MarkdownRenderSpans::default();
-            self.markdown_dirty = false;
-        }
-    }
-
-    /// Recompute markdown adornment spans from the current text. Does
-    /// nothing (and clears spans) when disabled or not markdown.
-    pub fn refresh_markdown_render(&mut self) {
-        self.markdown_dirty = false;
-        if !self.markdown_render_enabled || self.language_name() != Some("markdown") {
-            self.markdown_spans = crate::markdown_render::MarkdownRenderSpans::default();
-            return;
-        }
-        self.markdown_spans = crate::markdown_render::parse(self.text.slice(..));
     }
 
     /// Lines to pin at the top of a view for sticky scroll: the start

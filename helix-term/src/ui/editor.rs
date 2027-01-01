@@ -401,12 +401,6 @@ impl EditorView {
         let text_annotations = view.text_annotations(doc, Some(theme));
         let mut decorations = DecorationManager::default();
 
-        if doc.markdown_render_enabled() {
-            if let Some(bars) = Self::markdown_bars(doc, theme, inner) {
-                decorations.add_decoration(bars);
-            }
-        }
-
         if is_focused && config.cursorline.highlight_line() {
             decorations.add_decoration(Self::cursorline(doc, view, theme));
         }
@@ -1757,70 +1751,6 @@ impl EditorView {
             Rect::new(viewport.right() - width, viewport.y + 1, width, height),
             surface,
         );
-    }
-
-    /// Paint full width markdown bars (heading bars, fenced code
-    /// backgrounds) behind the lines in the document's markdown spans.
-    /// The background comes from the `markup.heading.<n>.bar` or
-    /// `markup.raw.block.bar` theme scope, falling back to a `bg` set on
-    /// the parent scope. Lines without a resolved background are skipped.
-    pub fn markdown_bars(
-        doc: &Document,
-        theme: &Theme,
-        viewport: Rect,
-    ) -> Option<impl Decoration> {
-        use helix_view::markdown_render::BarKind;
-
-        let spans = doc.markdown_spans();
-        if spans.bars.is_empty() {
-            return None;
-        }
-        let text = doc.text().slice(..);
-        let len = text.len_chars();
-        let mut by_line: HashMap<usize, Style> = HashMap::new();
-        for bar in &spans.bars {
-            let (bar_scope, parent_scope) = match bar.kind {
-                BarKind::Heading(level) => (
-                    format!("markup.heading.{level}.bar"),
-                    format!("markup.heading.{level}"),
-                ),
-                BarKind::CodeBlock => (
-                    "markup.raw.block.bar".to_string(),
-                    "markup.raw.block".to_string(),
-                ),
-            };
-            let bg = if let Some(style) = theme.try_get_exact(&bar_scope) {
-                style.bg.or(style.fg)
-            } else {
-                theme.try_get_exact(&parent_scope).and_then(|s| s.bg)
-            };
-            let Some(bg) = bg else {
-                continue;
-            };
-            let style = Style::new().bg(bg);
-            let start = text.char_to_line(bar.range.start.min(len));
-            let end_char = if bar.range.end > bar.range.start {
-                bar.range.end - 1
-            } else {
-                bar.range.start
-            };
-            let end = text.char_to_line(end_char.min(len));
-            for line in start..=end {
-                by_line.insert(line, style);
-            }
-        }
-        if by_line.is_empty() {
-            return None;
-        }
-
-        Some(move |renderer: &mut TextRenderer, pos: LinePos| {
-            if let Some(style) = by_line.get(&pos.doc_line) {
-                renderer.set_style(
-                    Rect::new(viewport.x, pos.visual_line, viewport.width, 1),
-                    *style,
-                );
-            }
-        })
     }
 
     /// Apply the highlighting on the lines where a cursor is active

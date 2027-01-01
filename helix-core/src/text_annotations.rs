@@ -282,7 +282,7 @@ pub struct TextAnnotations<'a> {
     /// Inline annotations owned by this struct, for annotations computed
     /// from document state at render time rather than stored in the
     /// document. Must be sorted by `char_idx`.
-    owned_inline_annotations: Vec<(InlineAnnotation, Option<Highlight>)>,
+    owned_inline_annotations: Vec<InlineAnnotation>,
     owned_inline_index: Cell<usize>,
     /// Character ranges whose graphemes are skipped entirely during
     /// iteration, used for folding. Must be sorted and non-overlapping.
@@ -309,7 +309,7 @@ impl<'a> TextAnnotations<'a> {
         }
         self.owned_inline_index.set(
             self.owned_inline_annotations
-                .partition_point(|annot| annot.0.char_idx < char_idx),
+                .partition_point(|annot| annot.char_idx < char_idx),
         );
         self.concealed_index.set(
             self.concealed_ranges
@@ -323,24 +323,9 @@ impl<'a> TextAnnotations<'a> {
         &mut self,
         annotations: Vec<InlineAnnotation>,
     ) -> &mut Self {
-        self.owned_inline_annotations
-            .extend(annotations.into_iter().map(|annot| (annot, None)));
-        self.owned_inline_annotations
-            .sort_by_key(|annot| annot.0.char_idx);
-        self
-    }
-
-    /// Add owned inline annotations with a per-annotation highlight, for
-    /// annotations computed at render time that need different styles at
-    /// different positions. Same ordering rules as
-    /// [`Self::add_owned_inline_annotations`].
-    pub fn add_owned_inline_annotations_with_highlights(
-        &mut self,
-        annotations: Vec<(InlineAnnotation, Option<Highlight>)>,
-    ) -> &mut Self {
         self.owned_inline_annotations.extend(annotations);
         self.owned_inline_annotations
-            .sort_by_key(|annot| annot.0.char_idx);
+            .sort_by_key(|annot| annot.char_idx);
         self
     }
 
@@ -441,14 +426,14 @@ impl<'a> TextAnnotations<'a> {
         &self,
         char_idx: usize,
     ) -> Option<(&InlineAnnotation, Option<Highlight>)> {
-        if let Some((annot, highlight)) = self
+        if let Some(annot) = self
             .owned_inline_annotations
             .get(self.owned_inline_index.get())
         {
             if annot.char_idx == char_idx {
                 self.owned_inline_index
                     .set(self.owned_inline_index.get() + 1);
-                return Some((annot, *highlight));
+                return Some((annot, None));
             }
         }
         self.inline_annotations.iter().find_map(|layer| {

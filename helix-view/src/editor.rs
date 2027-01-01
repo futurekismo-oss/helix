@@ -479,11 +479,6 @@ pub struct Config {
     /// Defaults to `false`. Spellchecking can be toggled for the current
     /// buffer at runtime, see `toggle_spellcheck`.
     pub spellcheck: bool,
-    /// Whether to render markdown with icons, colored heading bars,
-    /// callout titles and aligned tables over the raw text. Defaults to
-    /// `false`. The buffer text is never modified. Can be toggled per
-    /// buffer at runtime with `vista_toggle`.
-    pub markdown_render: bool,
     /// Whether to use the modern UI styling: a top bar, a rounded frame
     /// around the editor, slanted statusline chips, and rounded popup
     /// borders. Defaults to `false`, which keeps the classic UI.
@@ -1374,7 +1369,6 @@ impl Default for Config {
             editor_config: true,
             rainbow_brackets: false,
             spellcheck: false,
-            markdown_render: false,
             modern_ui: false,
             sidebar: false,
             sticky_scroll: false,
